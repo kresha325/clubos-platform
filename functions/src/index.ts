@@ -35,6 +35,7 @@ export const createClub = onCall({ region: "europe-west1", enforceAppCheck: true
   }
 
   const uid = request.auth.uid;
+  const ownerEmail = normalizedEmail(request.auth.token.email);
   const name = requiredString(request.data?.name, "name", 100);
   const requestedSlug = typeof request.data?.slug === "string"
     ? request.data.slug
@@ -69,7 +70,7 @@ export const createClub = onCall({ region: "europe-west1", enforceAppCheck: true
     });
     tx.create(memberRef, {
       uid,
-      email: normalizedEmail(request.auth.token.email),
+      email: ownerEmail,
       role: "owner",
       status: "active",
       createdAt: now,

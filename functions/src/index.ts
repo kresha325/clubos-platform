@@ -766,3 +766,88 @@ export const saveClubCoachProfile = onCall(
     return { saved: true, coachUid };
   },
 );
+
+
+export const createClubMatch = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    const opponent = requiredString(request.data?.opponent, "opponent", 100);
+    const venue = requiredString(request.data?.venue, "venue", 160);
+    const competition = typeof request.data?.competition === "string" ? request.data.competition.trim().slice(0, 100) : "";
+    const kickoffMs = Number(request.data?.kickoffMs);
+    if (!Number.isFinite(kickoffMs) || kickoffMs < Date.now() - 60_000) {
+      throw new HttpsError("invalid-argument", "Match kickoff must be a valid future date.");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const [member, team] = await Promise.all([
+      clubRef.collection("members").doc(request.auth.uid).get(),
+      clubRef.collection("teams").doc(teamId).get(),
+    ]);
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin", "editor", "coach"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "You cannot schedule matches.");
+    }
+    if (!team.exists || team.data()?.status !== "active") {
+      throw new HttpsError("failed-precondition", "Select an active team.");
+    }
+    if (member.data()?.role === "coach" &&
+        !((team.data()?.coachUids ?? []) as string[]).includes(request.auth.uid)) {
+      throw new HttpsError("permission-denied", "You are not assigned to this team.");
+    }
+    const matchRef = clubRef.collection("matches").doc();
+    await matchRef.create({
+      teamId, teamCategory: team.data()?.category ?? "",
+      opponent, venue, competition,
+      kickoff: new Date(kickoffMs),
+      status: "scheduled",
+      createdBy: request.auth.uid,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { matchId: matchRef.id };
+  },
+);
+
+export const recordClubMatchResult = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const matchId = requiredString(request.data?.matchId, "matchId", 128);
+    const homeScore = Number(request.data?.homeScore);
+    const awayScore = Number(request.data?.awayScore);
+    if (!Number.isInteger(homeScore) || !Number.isInteger(awayScore) ||
+        homeScore < 0 || awayScore < 0 || homeScore > 99 || awayScore > 99) {
+      throw new HttpsError("invalid-argument", "Scores must be whole numbers from 0 to 99.");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const matchRef = clubRef.collection("matches").doc(matchId);
+    const memberRef = clubRef.collection("members").doc(request.auth.uid);
+    await db.runTransaction(async (tx) => {
+      const [member, match] = await Promise.all([tx.get(memberRef), tx.get(matchRef)]);
+      if (!member.exists || member.data()?.status !== "active" ||
+          !["owner", "admin", "editor", "coach"].includes(member.data()?.role)) {
+        throw new HttpsError("permission-denied", "You cannot record match results.");
+      }
+      if (!match.exists) throw new HttpsError("not-found", "Match not found.");
+      const role = member.data()?.role;
+      if (role === "coach") {
+        const team = await tx.get(clubRef.collection("teams").doc(match.data()?.teamId as string));
+        if (!team.exists || !((team.data()?.coachUids ?? []) as string[]).includes(request.auth!.uid)) {
+          throw new HttpsError("permission-denied", "You are not assigned to this team.");
+        }
+      }
+      tx.update(matchRef, {
+        homeScore, awayScore,
+        status: "completed",
+        resultRecordedBy: request.auth!.uid,
+        resultRecordedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { matchId, homeScore, awayScore, status: "completed" };
+  },
+);

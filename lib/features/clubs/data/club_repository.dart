@@ -1,20 +1,20 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 import '../domain/club.dart';
 
 class ClubRepository {
-  ClubRepository(this._firestore, this._auth);
+  ClubRepository(this._firestore, this._auth, this._functions);
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final FirebaseFunctions _functions;
 
   Stream<List<Club>> watchMyClubs() {
     final uid = _auth.currentUser?.uid;
     if (uid == null) return Stream.value(const []);
 
-    // Maintained by trusted Cloud Functions:
-    // userMemberships/{uid}/clubs/{clubId}
     return _firestore
         .collection('userMemberships')
         .doc(uid)
@@ -31,7 +31,37 @@ class ClubRepository {
           clubs.add(Club.fromMap(snapshot.id, snapshot.data()!));
         }
       }
+      clubs.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       return clubs;
     });
   }
+
+  Future<ClubCreationResult> createClub({
+    required String name,
+    required String slug,
+  }) async {
+    if (_auth.currentUser == null) {
+      throw FirebaseAuthException(
+        code: 'unauthenticated',
+        message: 'Sign in before creating a club.',
+      );
+    }
+
+    final callable = _functions.httpsCallable('createClub');
+    final response = await callable.call<Map<String, dynamic>>({
+      'name': name.trim(),
+      'slug': slug.trim(),
+    });
+    return ClubCreationResult(
+      clubId: response.data['clubId'] as String,
+      slug: response.data['slug'] as String,
+    );
+  }
+}
+
+class ClubCreationResult {
+  const ClubCreationResult({required this.clubId, required this.slug});
+
+  final String clubId;
+  final String slug;
 }

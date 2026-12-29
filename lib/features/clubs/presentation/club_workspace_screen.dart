@@ -48,6 +48,15 @@ class ClubWorkspaceScreen extends StatelessWidget {
               ),
               Card(
                 child: ListTile(
+                  leading: const Icon(Icons.leaderboard_outlined),
+                  title: const Text('Multi-club leagues'),
+                  subtitle: const Text('Create leagues, register teams, schedule fixtures and manage standings.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/clubs/$clubId/leagues'),
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.emoji_events_outlined),
                   title: const Text('Seasons & league table'),
                   subtitle: const Text('Create seasons and calculate standings from completed fixtures.'),

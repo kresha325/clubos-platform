@@ -480,3 +480,62 @@ export const unpublishClubWebsite = onCall(
     return { slug, published: false };
   },
 );
+
+
+const TEAM_CATEGORIES = ["U7", "U9", "U11", "U13", "U15", "U17", "U19", "U21", "Senior", "Women"] as const;
+
+export const createClubTeam = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const name = requiredString(request.data?.name, "name", 80);
+    const category = requiredString(request.data?.category, "category", 16);
+    const uid = request.auth.uid;
+    const memberRef = db.collection("clubs").doc(clubId).collection("members").doc(uid);
+    const member = await memberRef.get();
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin", "editor", "coach"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "You do not have permission to create teams.");
+    }
+    if (!TEAM_CATEGORIES.includes(category as typeof TEAM_CATEGORIES[number])) {
+      throw new HttpsError("invalid-argument", "Unsupported team category.");
+    }
+    const teamRef = db.collection("clubs").doc(clubId).collection("teams").doc();
+    await teamRef.create({
+      name,
+      category,
+      status: "active",
+      coachUids: member.data()?.role === "coach" ? [uid] : [],
+      playerCount: 0,
+      createdAt: FieldValue.serverTimestamp(),
+      createdBy: uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { teamId: teamRef.id };
+  },
+);
+
+export const updateClubTeamStatus = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    const status = requiredString(request.data?.status, "status", 16);
+    if (!["active", "archived"].includes(status)) {
+      throw new HttpsError("invalid-argument", "Status must be active or archived.");
+    }
+    const uid = request.auth.uid;
+    const member = await db.collection("clubs").doc(clubId).collection("members").doc(uid).get();
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin", "editor"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "Only club managers and editors can archive teams.");
+    }
+    const teamRef = db.collection("clubs").doc(clubId).collection("teams").doc(teamId);
+    const team = await teamRef.get();
+    if (!team.exists) throw new HttpsError("not-found", "Team not found.");
+    await teamRef.update({ status, updatedAt: FieldValue.serverTimestamp(), updatedBy: uid });
+    return { teamId, status };
+  },
+);

@@ -235,3 +235,134 @@ export const acceptClubInvitation = onCall(
     return { clubId, status: "accepted" };
   },
 );
+
+
+async function requireClubManager(clubId: string, uid: string) {
+  const memberRef = db.collection("clubs").doc(clubId).collection("members").doc(uid);
+  const snapshot = await memberRef.get();
+  if (!snapshot.exists || snapshot.data()?.status !== "active" ||
+      !["owner", "admin"].includes(snapshot.data()?.role)) {
+    throw new HttpsError("permission-denied", "Only active owners and administrators can manage members.");
+  }
+  return snapshot.data()!;
+}
+
+async function writeClubAudit(
+  clubId: string,
+  actorUid: string,
+  action: string,
+  targetUid: string,
+  details: Record<string, unknown> = {},
+) {
+  await db.collection("clubs").doc(clubId).collection("auditLogs").add({
+    action,
+    actorUid,
+    targetUid,
+    details,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+}
+
+export const updateClubMemberRole = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const targetUid = requiredString(request.data?.targetUid, "targetUid", 128);
+    const role = requestedRole(request.data?.role);
+    const actorUid = request.auth.uid;
+    const actor = await requireClubManager(clubId, actorUid);
+    const memberRef = db.collection("clubs").doc(clubId).collection("members").doc(targetUid);
+    const target = await memberRef.get();
+    if (!target.exists || target.data()?.status !== "active") {
+      throw new HttpsError("not-found", "Active club member not found.");
+    }
+    const currentRole = target.data()?.role;
+    if (currentRole === "owner" || targetUid === actorUid) {
+      throw new HttpsError("failed-precondition", "The owner or your own role cannot be changed here.");
+    }
+    if (actor.role !== "owner" && (role === "admin" || currentRole === "admin")) {
+      throw new HttpsError("permission-denied", "Only the owner can manage administrator roles.");
+    }
+
+    await db.runTransaction(async (tx) => {
+      tx.update(memberRef, { role, updatedAt: FieldValue.serverTimestamp(), updatedBy: actorUid });
+      tx.set(db.collection("userMemberships").doc(targetUid).collection("clubs").doc(clubId), {
+        role,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      const auditRef = db.collection("clubs").doc(clubId).collection("auditLogs").doc();
+      tx.create(auditRef, {
+        action: "member.role.updated",
+        actorUid,
+        targetUid,
+        details: { from: currentRole, to: role },
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { clubId, targetUid, role };
+  },
+);
+
+export const deactivateClubMember = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const targetUid = requiredString(request.data?.targetUid, "targetUid", 128);
+    const actorUid = request.auth.uid;
+    const actor = await requireClubManager(clubId, actorUid);
+    const memberRef = db.collection("clubs").doc(clubId).collection("members").doc(targetUid);
+    const target = await memberRef.get();
+    if (!target.exists || target.data()?.status !== "active") {
+      throw new HttpsError("not-found", "Active club member not found.");
+    }
+    const targetRole = target.data()?.role;
+    if (targetRole === "owner" || targetUid === actorUid) {
+      throw new HttpsError("failed-precondition", "The owner cannot be deactivated and you cannot deactivate yourself.");
+    }
+    if (actor.role !== "owner" && targetRole === "admin") {
+      throw new HttpsError("permission-denied", "Only the owner can deactivate an administrator.");
+    }
+
+    await db.runTransaction(async (tx) => {
+      tx.update(memberRef, { status: "inactive", deactivatedAt: FieldValue.serverTimestamp(), deactivatedBy: actorUid });
+      tx.set(db.collection("userMemberships").doc(targetUid).collection("clubs").doc(clubId), {
+        status: "inactive",
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      const auditRef = db.collection("clubs").doc(clubId).collection("auditLogs").doc();
+      tx.create(auditRef, {
+        action: "member.deactivated",
+        actorUid,
+        targetUid,
+        details: { previousRole: targetRole },
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { clubId, targetUid, status: "inactive" };
+  },
+);
+
+export const revokeClubInvitation = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const invitationId = requiredString(request.data?.invitationId, "invitationId", 128);
+    const actorUid = request.auth.uid;
+    await requireClubManager(clubId, actorUid);
+    const invitationRef = db.collection("clubs").doc(clubId).collection("invitations").doc(invitationId);
+    const invitation = await invitationRef.get();
+    if (!invitation.exists || invitation.data()?.status !== "pending") {
+      throw new HttpsError("not-found", "Pending invitation not found.");
+    }
+    await invitationRef.update({
+      status: "revoked",
+      revokedBy: actorUid,
+      revokedAt: FieldValue.serverTimestamp(),
+    });
+    await writeClubAudit(clubId, actorUid, "invitation.revoked", invitationId);
+    return { invitationId, status: "revoked" };
+  },
+);

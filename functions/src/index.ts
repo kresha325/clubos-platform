@@ -589,3 +589,85 @@ export const registerClubPlayer = onCall(
     return { playerId: playerRef.id, publicProfile: false, guardianConsent: false };
   },
 );
+
+
+export const assignClubCoachToTeam = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    const coachUid = requiredString(request.data?.coachUid, "coachUid", 128);
+    const actorUid = request.auth.uid;
+    const clubRef = db.collection("clubs").doc(clubId);
+    const [actorSnap, coachSnap, teamSnap] = await Promise.all([
+      clubRef.collection("members").doc(actorUid).get(),
+      clubRef.collection("members").doc(coachUid).get(),
+      clubRef.collection("teams").doc(teamId).get(),
+    ]);
+    if (!actorSnap.exists || actorSnap.data()?.status !== "active" ||
+        !["owner", "admin", "editor"].includes(actorSnap.data()?.role)) {
+      throw new HttpsError("permission-denied", "You cannot assign coaches.");
+    }
+    if (!coachSnap.exists || coachSnap.data()?.status !== "active" ||
+        coachSnap.data()?.role !== "coach") {
+      throw new HttpsError("failed-precondition", "Selected user must be an active club coach.");
+    }
+    if (!teamSnap.exists || teamSnap.data()?.status !== "active") {
+      throw new HttpsError("not-found", "Active team not found.");
+    }
+    await clubRef.collection("teams").doc(teamId).update({
+      coachUids: FieldValue.arrayUnion(coachUid),
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: actorUid,
+    });
+    return { teamId, coachUid, assigned: true };
+  },
+);
+
+export const createTrainingSession = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    const title = requiredString(request.data?.title, "title", 100);
+    const location = requiredString(request.data?.location, "location", 160);
+    const startsAtMs = Number(request.data?.startsAtMs);
+    const endsAtMs = Number(request.data?.endsAtMs);
+    if (!Number.isFinite(startsAtMs) || !Number.isFinite(endsAtMs) ||
+        endsAtMs <= startsAtMs || startsAtMs < Date.now() - 60_000 ||
+        endsAtMs - startsAtMs > 4 * 60 * 60 * 1000) {
+      throw new HttpsError("invalid-argument", "Training time range is invalid (maximum 4 hours).");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const [memberSnap, teamSnap] = await Promise.all([
+      clubRef.collection("members").doc(request.auth.uid).get(),
+      clubRef.collection("teams").doc(teamId).get(),
+    ]);
+    if (!memberSnap.exists || memberSnap.data()?.status !== "active" ||
+        !["owner", "admin", "editor", "coach"].includes(memberSnap.data()?.role)) {
+      throw new HttpsError("permission-denied", "You cannot schedule training sessions.");
+    }
+    if (!teamSnap.exists || teamSnap.data()?.status !== "active") {
+      throw new HttpsError("failed-precondition", "Select an active team.");
+    }
+    const assignedCoaches = (teamSnap.data()?.coachUids ?? []) as string[];
+    if (memberSnap.data()?.role === "coach" && !assignedCoaches.includes(request.auth.uid)) {
+      throw new HttpsError("permission-denied", "You are not assigned to this team.");
+    }
+    const sessionRef = clubRef.collection("trainingSessions").doc();
+    await sessionRef.create({
+      teamId,
+      teamCategory: teamSnap.data()?.category ?? "",
+      title,
+      location,
+      startsAt: new Date(startsAtMs),
+      endsAt: new Date(endsAtMs),
+      status: "scheduled",
+      createdBy: request.auth.uid,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return { sessionId: sessionRef.id };
+  },
+);

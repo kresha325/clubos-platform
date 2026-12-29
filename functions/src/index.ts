@@ -568,6 +568,10 @@ export const registerClubPlayer = onCall(
       if (!team.exists || team.data()?.status !== "active") {
         throw new HttpsError("failed-precondition", "Select an active team.");
       }
+      if (member.data()?.role === "coach" &&
+          !((team.data()?.coachUids ?? []) as string[]).includes(request.auth!.uid)) {
+        throw new HttpsError("permission-denied", "You are not assigned to this team.");
+      }
       tx.create(playerRef, {
         firstName,
         lastName,

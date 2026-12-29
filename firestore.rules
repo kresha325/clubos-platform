@@ -36,13 +36,24 @@ service cloud.firestore {
       match /members/{uid} {
         allow read: if isClubAdmin(clubId) ||
           (signedIn() && request.auth.uid == uid);
-        // Role and membership writes are server-only.
+        allow write: if false;
+      }
+
+      match /invitations/{invitationId} {
+        allow read: if isClubAdmin(clubId);
+        allow write: if false;
+      }
+
+      match /auditLogs/{logId} {
+        allow read: if isClubAdmin(clubId);
         allow write: if false;
       }
 
       match /{subcollection}/{documentId} {
         allow read: if isMember(clubId);
-        allow create, update, delete: if isClubAdmin(clubId) && subcollection != 'members';
+        allow create, update, delete: if isClubAdmin(clubId) &&
+          subcollection != 'members' && subcollection != 'invitations' &&
+          subcollection != 'auditLogs';
       }
     }
 

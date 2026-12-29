@@ -41,7 +41,7 @@ service cloud.firestore {
 
       match /{subcollection}/{documentId} {
         allow read: if isMember(clubId);
-        allow create, update, delete: if isClubAdmin(clubId);
+        allow create, update, delete: if isClubAdmin(clubId) && subcollection != 'members';
       }
     }
 

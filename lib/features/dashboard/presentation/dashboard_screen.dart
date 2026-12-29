@@ -42,7 +42,9 @@ class DashboardScreen extends StatelessWidget {
               stream: repository.watchMyClubs(),
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return const Center(child: Text('Could not load your clubs. Check your connection and permissions.'));
+                  return const Center(
+                    child: Text('Could not load your clubs. Check your connection and permissions.'),
+                  );
                 }
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
@@ -51,14 +53,16 @@ class DashboardScreen extends StatelessWidget {
                 final clubs = snapshot.data ?? const <Club>[];
                 return ListView(
                   children: [
-                    Text('Dashboard', style: Theme.of(context).textTheme.headlineMedium),
+                    Text('Dashboard',
+                        style: Theme.of(context).textTheme.headlineMedium),
                     const SizedBox(height: 8),
                     Text(user?.email ?? 'No authenticated user'),
                     const SizedBox(height: 24),
                     Row(
                       children: [
                         Expanded(
-                          child: Text('Your clubs', style: Theme.of(context).textTheme.titleLarge),
+                          child: Text('Your clubs',
+                              style: Theme.of(context).textTheme.titleLarge),
                         ),
                         FilledButton.icon(
                           onPressed: () => context.push('/clubs/create'),
@@ -77,7 +81,8 @@ class DashboardScreen extends StatelessWidget {
                             children: [
                               const Icon(Icons.sports_soccer, size: 42),
                               const SizedBox(height: 12),
-                              Text('No clubs yet', style: Theme.of(context).textTheme.titleLarge),
+                              Text('No clubs yet',
+                                  style: Theme.of(context).textTheme.titleLarge),
                               const SizedBox(height: 8),
                               const Text('Create your first club workspace to start building its website and managing its team.'),
                               const SizedBox(height: 16),
@@ -90,22 +95,17 @@ class DashboardScreen extends StatelessWidget {
                         ),
                       )
                     else
-                      Expanded(
-                        child: ListView.separated(
-                          itemCount: clubs.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final club = clubs[index];
-                            return Card(
-                              child: ListTile(
-                                leading: const CircleAvatar(child: Icon(Icons.shield_outlined)),
-                                title: Text(club.name),
-                                subtitle: Text('clubos.app/${club.slug}'),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () => context.push('/clubs/${club.id}'),
-                              ),
-                            );
-                          },
+                      ...clubs.map(
+                        (club) => Card(
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              child: Icon(Icons.shield_outlined),
+                            ),
+                            title: Text(club.name),
+                            subtitle: Text('clubos.app/${club.slug}'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => context.push('/clubs/${club.id}'),
+                          ),
                         ),
                       ),
                   ],

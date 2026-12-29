@@ -27,6 +27,14 @@ service cloud.firestore {
       return isMember(clubId) && memberRole(clubId) in ['owner', 'admin', 'editor'];
     }
 
+    function isAssignedTeamCoach(clubId, playerId) {
+      let playerPath = /databases/$(database)/documents/clubs/$(clubId)/players/$(playerId);
+      let player = get(playerPath).data;
+      let teamPath = /databases/$(database)/documents/clubs/$(clubId)/teams/$(player.teamId);
+      return signedIn() && exists(playerPath) && exists(teamPath) &&
+        request.auth.uid in get(teamPath).data.coachUids;
+    }
+
     match /users/{uid} {
       allow read, create, update: if signedIn() && request.auth.uid == uid;
       allow delete: if false;
@@ -53,6 +61,11 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      match /players/{playerId} {
+        allow read: if isClubAdmin(clubId) || isAssignedTeamCoach(clubId, playerId);
+        allow write: if false;
+      }
+
       match /website/{documentId} {
         allow read: if isMember(clubId);
         allow create, update: if canEditWebsite(clubId);
@@ -63,7 +76,7 @@ service cloud.firestore {
         allow read: if isMember(clubId);
         allow create, update, delete: if isClubAdmin(clubId) &&
           subcollection != 'members' && subcollection != 'invitations' &&
-          subcollection != 'auditLogs';
+          subcollection != 'auditLogs' && subcollection != 'players';
       }
     }
 

@@ -857,6 +857,7 @@ export const recordPlayerMatchPerformance = onCall(
   { region: "europe-west1", enforceAppCheck: true },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const actorUid = request.auth.uid;
     const clubId = requiredString(request.data?.clubId, "clubId", 128);
     const matchId = requiredString(request.data?.matchId, "matchId", 128);
     const playerId = requiredString(request.data?.playerId, "playerId", 128);
@@ -912,7 +913,7 @@ export const recordPlayerMatchPerformance = onCall(
       tx.set(performanceRef, {
         playerId, teamId: match.data()?.teamId,
         minutes, goals, assists, yellowCards, redCards, isMvp,
-        updatedBy: request.auth!.uid,
+        updatedBy: actorUid,
         updatedAt: FieldValue.serverTimestamp(),
       });
       tx.set(playerRef, {

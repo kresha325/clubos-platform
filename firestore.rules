@@ -117,6 +117,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+
+    match /leagues/{leagueId} {
+      // League schedules and standings are readable to signed-in users.
+      allow read: if signedIn();
+      allow create, update, delete: if false;
+
+      match /fixtures/{fixtureId} {
+        allow read: if signedIn();
+        allow create, update, delete: if false;
+      }
+    }
+
     match /publicSites/{slug} {
       allow read: if resource.data.published == true;
       allow write: if false;

@@ -1110,24 +1110,23 @@ export const createLeagueFixture = onCall(
     const leagueRef = db.collection("leagues").doc(leagueId);
     const homeRef = db.collection("clubs").doc(homeClubId);
     const awayRef = db.collection("clubs").doc(awayClubId);
-    const [league, homeMember, awayMember, homeTeam, awayTeam] = await Promise.all([
+    const [league, organizerMember, homeTeam, awayTeam] = await Promise.all([
       leagueRef.get(),
-      homeRef.collection("members").doc(actorUid).get(),
-      awayRef.collection("members").doc(actorUid).get(),
+      db.collection("clubs").doc(String((await leagueRef.get()).data()?.organizerClubId ?? "")).collection("members").doc(actorUid).get(),
       homeRef.collection("teams").doc(homeTeamId).get(),
       awayRef.collection("teams").doc(awayTeamId).get(),
     ]);
     if (!league.exists || league.data()?.status !== "active") {
       throw new HttpsError("failed-precondition", "League is not active.");
     }
-    const organizer = league.data()?.organizerClubId === homeClubId &&
-      homeMember.exists && homeMember.data()?.status === "active" &&
-      ["owner", "admin"].includes(homeMember.data()?.role);
+    const organizer = organizerMember.exists && organizerMember.data()?.status === "active" &&
+      ["owner", "admin"].includes(organizerMember.data()?.role);
     if (!organizer) throw new HttpsError("permission-denied", "Only the organizer club can schedule league fixtures.");
     const participants = (league.data()?.participatingTeams ?? []) as Array<{clubId:string;teamId:string}>;
     const hasHome = participants.some((t) => t.clubId === homeClubId && t.teamId === homeTeamId);
     const hasAway = participants.some((t) => t.clubId === awayClubId && t.teamId === awayTeamId);
-    if (!hasHome || !hasAway || !homeTeam.exists || !awayTeam.exists) {
+    if (!hasHome || !hasAway || !homeTeam.exists || !awayTeam.exists ||
+        homeTeam.data()?.status !== "active" || awayTeam.data()?.status !== "active") {
       throw new HttpsError("failed-precondition", "Both teams must be registered in this league.");
     }
     const fixtureRef = leagueRef.collection("fixtures").doc();
@@ -1174,5 +1173,30 @@ export const recordLeagueFixtureResult = onCall(
       });
     });
     return { fixtureId, homeScore, awayScore, status: "completed" };
+  },
+);
+
+
+export const activateMultiClubLeague = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const leagueId = requiredString(request.data?.leagueId, "leagueId", 128);
+    const leagueRef = db.collection("leagues").doc(leagueId);
+    const league = await leagueRef.get();
+    if (!league.exists) throw new HttpsError("not-found", "League not found.");
+    const organizerClubId = String(league.data()?.organizerClubId ?? "");
+    const member = await db.collection("clubs").doc(organizerClubId).collection("members").doc(request.auth.uid).get();
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "Only the organizer club can activate this league.");
+    }
+    if (league.data()?.status !== "registration") {
+      throw new HttpsError("failed-precondition", "League is not in registration status.");
+    }
+    const teams = (league.data()?.participatingTeams ?? []) as unknown[];
+    if (teams.length < 2) throw new HttpsError("failed-precondition", "At least two teams are required.");
+    await leagueRef.update({ status: "active", activatedAt: FieldValue.serverTimestamp(), activatedBy: request.auth.uid, updatedAt: FieldValue.serverTimestamp() });
+    return { leagueId, status: "active" };
   },
 );

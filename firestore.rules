@@ -23,6 +23,10 @@ service cloud.firestore {
       return isMember(clubId) && memberRole(clubId) in ['owner', 'admin'];
     }
 
+    function canEditWebsite(clubId) {
+      return isMember(clubId) && memberRole(clubId) in ['owner', 'admin', 'editor'];
+    }
+
     match /users/{uid} {
       allow read, create, update: if signedIn() && request.auth.uid == uid;
       allow delete: if false;
@@ -47,6 +51,12 @@ service cloud.firestore {
       match /auditLogs/{logId} {
         allow read: if isClubAdmin(clubId);
         allow write: if false;
+      }
+
+      match /website/{documentId} {
+        allow read: if isMember(clubId);
+        allow create, update: if canEditWebsite(clubId);
+        allow delete: if isClubAdmin(clubId);
       }
 
       match /{subcollection}/{documentId} {

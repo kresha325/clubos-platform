@@ -1110,9 +1110,11 @@ export const createLeagueFixture = onCall(
     const leagueRef = db.collection("leagues").doc(leagueId);
     const homeRef = db.collection("clubs").doc(homeClubId);
     const awayRef = db.collection("clubs").doc(awayClubId);
-    const [league, organizerMember, homeTeam, awayTeam] = await Promise.all([
-      leagueRef.get(),
-      db.collection("clubs").doc(String((await leagueRef.get()).data()?.organizerClubId ?? "")).collection("members").doc(actorUid).get(),
+    const league = await leagueRef.get();
+    if (!league.exists) throw new HttpsError("not-found", "League not found.");
+    const organizerClubId = String(league.data()?.organizerClubId ?? "");
+    const [organizerMember, homeTeam, awayTeam] = await Promise.all([
+      db.collection("clubs").doc(organizerClubId).collection("members").doc(actorUid).get(),
       homeRef.collection("teams").doc(homeTeamId).get(),
       awayRef.collection("teams").doc(awayTeamId).get(),
     ]);

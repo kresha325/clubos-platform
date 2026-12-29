@@ -675,3 +675,93 @@ export const createTrainingSession = onCall(
     return { sessionId: sessionRef.id };
   },
 );
+
+
+export const recordTrainingAttendance = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const sessionId = requiredString(request.data?.sessionId, "sessionId", 128);
+    const attendance = request.data?.attendance;
+    if (!attendance || typeof attendance !== "object" || Array.isArray(attendance)) {
+      throw new HttpsError("invalid-argument", "Attendance map is required.");
+    }
+    const entries = Object.entries(attendance as Record<string, unknown>);
+    if (entries.length === 0 || entries.length > 100) {
+      throw new HttpsError("invalid-argument", "Attendance must contain 1–100 players.");
+    }
+    for (const [playerId, status] of entries) {
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(playerId) ||
+          !["present", "absent", "excused", "late"].includes(String(status))) {
+        throw new HttpsError("invalid-argument", "Invalid player attendance entry.");
+      }
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const sessionRef = clubRef.collection("trainingSessions").doc(sessionId);
+    const memberRef = clubRef.collection("members").doc(request.auth.uid);
+    await db.runTransaction(async (tx) => {
+      const [member, session] = await Promise.all([tx.get(memberRef), tx.get(sessionRef)]);
+      if (!member.exists || member.data()?.status !== "active" ||
+          !["owner", "admin", "coach"].includes(member.data()?.role)) {
+        throw new HttpsError("permission-denied", "You cannot record attendance.");
+      }
+      if (!session.exists) throw new HttpsError("not-found", "Training session not found.");
+      const role = member.data()?.role;
+      const teamId = session.data()?.teamId as string;
+      if (role === "coach") {
+        const team = await tx.get(clubRef.collection("teams").doc(teamId));
+        if (!team.exists || !((team.data()?.coachUids ?? []) as string[]).includes(request.auth!.uid)) {
+          throw new HttpsError("permission-denied", "You are not assigned to this team.");
+        }
+      }
+      const playerRefs = entries.map(([id]) => clubRef.collection("players").doc(id));
+      const playerSnaps = await Promise.all(playerRefs.map((ref) => tx.get(ref)));
+      for (const player of playerSnaps) {
+        if (!player.exists || player.data()?.teamId !== teamId || player.data()?.status !== "active") {
+          throw new HttpsError("failed-precondition", "All players must be active members of this session's team.");
+        }
+      }
+      const attendanceRef = sessionRef.collection("attendance").doc("roster");
+      tx.set(attendanceRef, {
+        entries: Object.fromEntries(entries),
+        recordedBy: request.auth!.uid,
+        recordedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { recorded: entries.length };
+  },
+);
+
+export const saveClubCoachProfile = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const coachUid = requiredString(request.data?.coachUid, "coachUid", 128);
+    const bio = typeof request.data?.bio === "string" ? request.data.bio.trim() : "";
+    const qualification = typeof request.data?.qualification === "string" ? request.data.qualification.trim() : "";
+    const license = typeof request.data?.license === "string" ? request.data.license.trim() : "";
+    if (bio.length > 1500 || qualification.length > 300 || license.length > 120) {
+      throw new HttpsError("invalid-argument", "Coach profile fields exceed allowed length.");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const [actor, coach] = await Promise.all([
+      clubRef.collection("members").doc(request.auth.uid).get(),
+      clubRef.collection("members").doc(coachUid).get(),
+    ]);
+    if (!actor.exists || actor.data()?.status !== "active" ||
+        !["owner", "admin"].includes(actor.data()?.role)) {
+      throw new HttpsError("permission-denied", "Only club managers can edit coach profiles.");
+    }
+    if (!coach.exists || coach.data()?.status !== "active" || coach.data()?.role !== "coach") {
+      throw new HttpsError("not-found", "Active coach not found.");
+    }
+    await clubRef.collection("coachProfiles").doc(coachUid).set({
+      coachUid, bio, qualification, license,
+      updatedBy: request.auth.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return { saved: true, coachUid };
+  },
+);

@@ -98,7 +98,7 @@ class _SeasonManagementScreenState extends State<SeasonManagementScreen> {
             final m = doc.data();
             final teamId = m['teamId'] as String? ?? '';
             if (teamId.isEmpty) continue;
-            final teamName = m['teamCategory'] as String? ?? 'Team';
+            final teamName = m['teamName'] as String? ?? m['teamCategory'] as String? ?? 'Team';
             final row = rows.putIfAbsent(teamId, () => {'team': teamName, 'played': 0, 'won': 0, 'drawn': 0, 'lost': 0, 'gf': 0, 'ga': 0, 'points': 0});
             final gf = (m['homeScore'] as num?)?.toInt() ?? 0;
             final ga = (m['awayScore'] as num?)?.toInt() ?? 0;

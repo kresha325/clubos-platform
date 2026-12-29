@@ -1,0 +1,67 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberPath(clubId) {
+      return /databases/$(database)/documents/clubs/$(clubId)/members/$(request.auth.uid);
+    }
+
+    function isMember(clubId) {
+      return signedIn() && exists(memberPath(clubId));
+    }
+
+    function memberRole(clubId) {
+      return get(memberPath(clubId)).data.role;
+    }
+
+    function isClubAdmin(clubId) {
+      return isMember(clubId) && memberRole(clubId) in ['owner', 'admin'];
+    }
+
+    match /users/{uid} {
+      allow read, create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    match /clubs/{clubId} {
+      allow read: if isMember(clubId);
+      // Creation and ownership assignment are server-only.
+      allow create, update, delete: if false;
+
+      match /members/{uid} {
+        allow read: if isClubAdmin(clubId) ||
+          (signedIn() && request.auth.uid == uid);
+        // Role and membership writes are server-only.
+        allow write: if false;
+      }
+
+      match /{subcollection}/{documentId} {
+        allow read: if isMember(clubId);
+        allow create, update, delete: if isClubAdmin(clubId);
+      }
+    }
+
+    match /userMemberships/{uid}/clubs/{clubId} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /publicSites/{slug} {
+      allow read: if resource.data.published == true;
+      allow write: if false;
+    }
+
+    match /publicSites/{slug}/{document=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

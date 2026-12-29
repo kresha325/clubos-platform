@@ -69,6 +69,7 @@ export const createClub = onCall({ region: "europe-west1", enforceAppCheck: true
     });
     tx.create(memberRef, {
       uid,
+      email: normalizedEmail(request.auth.token.email),
       role: "owner",
       status: "active",
       createdAt: now,
@@ -141,11 +142,6 @@ export const inviteClubMember = onCall(
       throw new HttpsError("permission-denied", "Administrators cannot invite other administrators.");
     }
 
-    const existingMembers = await db.collectionGroup("members")
-      .where("uid", "==", email)
-      .limit(1)
-      .get();
-    // Membership uniqueness is checked against the actual target club below.
     const targetMemberQuery = await clubRef.collection("members")
       .where("email", "==", email)
       .limit(1)

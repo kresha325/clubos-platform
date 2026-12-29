@@ -76,7 +76,7 @@ class _TrainingAttendanceScreenState extends State<TrainingAttendanceScreen> {
                     return Column(children: players.map((player) {
                       final data = player.data();
                       final name = '${data['firstName'] ?? ''} ${data['lastName'] ?? ''}'.trim();
-                      final status = _attendance[player.id] ?? 'present';
+                      final status = _attendance.putIfAbsent(player.id, () => 'present');
                       return Card(child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

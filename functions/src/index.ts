@@ -777,6 +777,7 @@ export const createClubMatch = onCall(
     const opponent = requiredString(request.data?.opponent, "opponent", 100);
     const venue = requiredString(request.data?.venue, "venue", 160);
     const competition = typeof request.data?.competition === "string" ? request.data.competition.trim().slice(0, 100) : "";
+    const seasonId = typeof request.data?.seasonId === "string" ? request.data.seasonId.trim() : "";
     const kickoffMs = Number(request.data?.kickoffMs);
     if (!Number.isFinite(kickoffMs) || kickoffMs < Date.now() - 60_000) {
       throw new HttpsError("invalid-argument", "Match kickoff must be a valid future date.");
@@ -797,10 +798,18 @@ export const createClubMatch = onCall(
         !((team.data()?.coachUids ?? []) as string[]).includes(request.auth.uid)) {
       throw new HttpsError("permission-denied", "You are not assigned to this team.");
     }
+    let seasonName = "";
+    if (seasonId) {
+      const season = await clubRef.collection("seasons").doc(seasonId).get();
+      if (!season.exists || season.data()?.status !== "active") {
+        throw new HttpsError("failed-precondition", "Selected season is not active.");
+      }
+      seasonName = String(season.data()?.name ?? "");
+    }
     const matchRef = clubRef.collection("matches").doc();
     await matchRef.create({
       teamId, teamCategory: team.data()?.category ?? "",
-      opponent, venue, competition,
+      opponent, venue, competition, seasonId, seasonName,
       kickoff: new Date(kickoffMs),
       status: "scheduled",
       createdBy: request.auth.uid,

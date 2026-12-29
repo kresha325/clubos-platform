@@ -1070,7 +1070,7 @@ export const registerTeamForLeague = onCall(
       clubId, clubName: String((await clubRef.get()).data()?.name ?? ""),
       teamId, teamName: String(team.data()?.name ?? ""),
       category: String(team.data()?.category ?? ""),
-      registeredAt: Timestamp.now(),
+      registeredAt: new Date(),
       registeredBy: actorUid,
     };
     await db.runTransaction(async (tx) => {

@@ -1,0 +1,50 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
+class ClubWorkspaceScreen extends StatelessWidget {
+  const ClubWorkspaceScreen({required this.clubId, super.key});
+
+  final String clubId;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Club workspace')),
+      body: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        future: FirebaseFirestore.instance.collection('clubs').doc(clubId).get(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError || !snapshot.hasData || !snapshot.data!.exists) {
+            return const Center(child: Text('Club not found or access denied.'));
+          }
+          final data = snapshot.data!.data()!;
+          return ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              Text(data['name'] as String? ?? 'Club', style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 8),
+              Text('Website address: clubos.app/${data['slug'] ?? ''}'),
+              const SizedBox(height: 24),
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.web),
+                  title: Text('Website builder'),
+                  subtitle: Text('Coming in the next development step.'),
+                ),
+              ),
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.groups_outlined),
+                  title: Text('Members and roles'),
+                  subtitle: Text('Secure invitations will be added next.'),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

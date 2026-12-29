@@ -562,27 +562,29 @@ export const registerClubPlayer = onCall(
       throw new HttpsError("permission-denied", "You cannot register players for this club.");
     }
     const teamRef = clubRef.collection("teams").doc(teamId);
-    const team = await teamRef.get();
-    if (!team.exists || team.data()?.status !== "active") {
-      throw new HttpsError("failed-precondition", "Select an active team.");
-    }
     const playerRef = clubRef.collection("players").doc();
-    await playerRef.create({
-      firstName,
-      lastName,
-      birthYear,
-      position,
-      teamId,
-      teamCategory: team.data()?.category ?? "",
-      status: "active",
-      guardianConsent: false,
-      publicProfile: false,
-      createdAt: FieldValue.serverTimestamp(),
-      createdBy: request.auth.uid,
-    });
-    await teamRef.update({
-      playerCount: FieldValue.increment(1),
-      updatedAt: FieldValue.serverTimestamp(),
+    await db.runTransaction(async (tx) => {
+      const team = await tx.get(teamRef);
+      if (!team.exists || team.data()?.status !== "active") {
+        throw new HttpsError("failed-precondition", "Select an active team.");
+      }
+      tx.create(playerRef, {
+        firstName,
+        lastName,
+        birthYear,
+        position,
+        teamId,
+        teamCategory: team.data()?.category ?? "",
+        status: "active",
+        guardianConsent: false,
+        publicProfile: false,
+        createdAt: FieldValue.serverTimestamp(),
+        createdBy: request.auth!.uid,
+      });
+      tx.update(teamRef, {
+        playerCount: FieldValue.increment(1),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
     });
     return { playerId: playerRef.id, publicProfile: false, guardianConsent: false };
   },

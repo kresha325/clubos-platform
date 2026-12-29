@@ -17,6 +17,8 @@ import '../features/clubs/presentation/public_club_site_screen.dart';
 import '../features/clubs/presentation/team_management_screen.dart';
 import '../features/clubs/presentation/player_management_screen.dart';
 import '../features/clubs/presentation/training_schedule_screen.dart';
+import '../features/clubs/presentation/training_attendance_screen.dart';
+import '../features/clubs/presentation/coach_profiles_screen.dart';
 
 class _AuthRefresh extends ChangeNotifier {
   _AuthRefresh() {
@@ -88,6 +90,18 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/clubs/create',
       builder: (context, state) => const CreateClubScreen(),
+    ),
+    GoRoute(
+      path: '/clubs/:clubId/attendance',
+      builder: (context, state) => TrainingAttendanceScreen(
+        clubId: state.pathParameters['clubId']!,
+      ),
+    ),
+    GoRoute(
+      path: '/clubs/:clubId/coaches',
+      builder: (context, state) => CoachProfilesScreen(
+        clubId: state.pathParameters['clubId']!,
+      ),
     ),
     GoRoute(
       path: '/clubs/:clubId/training',

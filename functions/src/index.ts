@@ -808,7 +808,7 @@ export const createClubMatch = onCall(
     }
     const matchRef = clubRef.collection("matches").doc();
     await matchRef.create({
-      teamId, teamCategory: team.data()?.category ?? "",
+      teamId, teamName: team.data()?.name ?? "", teamCategory: team.data()?.category ?? "",
       opponent, venue, competition, seasonId, seasonName,
       kickoff: new Date(kickoffMs),
       status: "scheduled",

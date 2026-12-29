@@ -11,7 +11,8 @@ service cloud.firestore {
     }
 
     function isMember(clubId) {
-      return signedIn() && exists(memberPath(clubId));
+      return signedIn() && exists(memberPath(clubId)) &&
+        get(memberPath(clubId)).data.status == 'active';
     }
 
     function memberRole(clubId) {

@@ -14,6 +14,50 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      - name: Create compile-time Firebase options placeholder
+        run: |
+          cat > lib/firebase_options.dart <<'EOF'
+          import 'package:firebase_core/firebase_core.dart';
+          import 'package:flutter/foundation.dart';
+
+          class DefaultFirebaseOptions {
+            static FirebaseOptions get currentPlatform {
+              if (kIsWeb) return web;
+              switch (defaultTargetPlatform) {
+                case TargetPlatform.android:
+                  return android;
+                case TargetPlatform.iOS:
+                  return ios;
+                case TargetPlatform.macOS:
+                  return ios;
+                default:
+                  return web;
+              }
+            }
+
+            static const FirebaseOptions web = FirebaseOptions(
+              apiKey: 'ci-placeholder',
+              appId: '1:000000000000:web:0000000000000000000000',
+              messagingSenderId: '000000000000',
+              projectId: 'ci-placeholder',
+            );
+
+            static const FirebaseOptions android = FirebaseOptions(
+              apiKey: 'ci-placeholder',
+              appId: '1:000000000000:android:0000000000000000000000',
+              messagingSenderId: '000000000000',
+              projectId: 'ci-placeholder',
+            );
+
+            static const FirebaseOptions ios = FirebaseOptions(
+              apiKey: 'ci-placeholder',
+              appId: '1:000000000000:ios:0000000000000000000000',
+              messagingSenderId: '000000000000',
+              projectId: 'ci-placeholder',
+              iosBundleId: 'app.clubos.platform',
+            );
+          }
+          EOF
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test

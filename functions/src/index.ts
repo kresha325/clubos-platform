@@ -995,3 +995,184 @@ export const closeClubSeason = onCall(
     return { seasonId, status: "closed" };
   },
 );
+
+
+export const createMultiClubLeague = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const actorUid = request.auth.uid;
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const name = requiredString(request.data?.name, "name", 120);
+    const category = requiredString(request.data?.category, "category", 40);
+    const season = requiredString(request.data?.season, "season", 40);
+    const startsAtMs = Number(request.data?.startsAtMs);
+    const endsAtMs = Number(request.data?.endsAtMs);
+    if (!Number.isFinite(startsAtMs) || !Number.isFinite(endsAtMs) ||
+        endsAtMs <= startsAtMs || endsAtMs - startsAtMs > 370 * 24 * 60 * 60 * 1000) {
+      throw new HttpsError("invalid-argument", "League dates are invalid.");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const member = await clubRef.collection("members").doc(actorUid).get();
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "Only club owners and admins can create a league.");
+    }
+    const club = await clubRef.get();
+    if (!club.exists) throw new HttpsError("not-found", "Club not found.");
+    const leagueRef = db.collection("leagues").doc();
+    await leagueRef.create({
+      name, category, season,
+      organizerClubId: clubId,
+      organizerClubName: String(club.data()?.name ?? ""),
+      createdBy: actorUid,
+      participatingClubIds: [clubId],
+      participatingTeams: [],
+      startsAt: new Date(startsAtMs),
+      endsAt: new Date(endsAtMs),
+      status: "registration",
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { leagueId: leagueRef.id };
+  },
+);
+
+export const registerTeamForLeague = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const actorUid = request.auth.uid;
+    const leagueId = requiredString(request.data?.leagueId, "leagueId", 128);
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    const leagueRef = db.collection("leagues").doc(leagueId);
+    const clubRef = db.collection("clubs").doc(clubId);
+    const [member, team, league] = await Promise.all([
+      clubRef.collection("members").doc(actorUid).get(),
+      clubRef.collection("teams").doc(teamId).get(),
+      leagueRef.get(),
+    ]);
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "Only club owners and admins can register a team.");
+    }
+    if (!team.exists || team.data()?.status !== "active") {
+      throw new HttpsError("not-found", "Active team not found.");
+    }
+    if (!league.exists || league.data()?.status !== "registration") {
+      throw new HttpsError("failed-precondition", "League registration is closed.");
+    }
+    if (league.data()?.category !== team.data()?.category) {
+      throw new HttpsError("failed-precondition", "Team category does not match this league.");
+    }
+    const teamEntry = {
+      clubId, clubName: String((await clubRef.get()).data()?.name ?? ""),
+      teamId, teamName: String(team.data()?.name ?? ""),
+      category: String(team.data()?.category ?? ""),
+      registeredAt: Timestamp.now(),
+      registeredBy: actorUid,
+    };
+    await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(leagueRef);
+      if (!fresh.exists || fresh.data()?.status !== "registration") {
+        throw new HttpsError("failed-precondition", "League registration is closed.");
+      }
+      const teams = (fresh.data()?.participatingTeams ?? []) as Array<{clubId:string;teamId:string}>;
+      if (teams.some((t) => t.clubId === clubId && t.teamId === teamId)) {
+        throw new HttpsError("already-exists", "This team is already registered.");
+      }
+      tx.update(leagueRef, {
+        participatingTeams: FieldValue.arrayUnion(teamEntry),
+        participatingClubIds: FieldValue.arrayUnion(clubId),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { registered: true, leagueId, teamId };
+  },
+);
+
+export const createLeagueFixture = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const actorUid = request.auth.uid;
+    const leagueId = requiredString(request.data?.leagueId, "leagueId", 128);
+    const homeClubId = requiredString(request.data?.homeClubId, "homeClubId", 128);
+    const homeTeamId = requiredString(request.data?.homeTeamId, "homeTeamId", 128);
+    const awayClubId = requiredString(request.data?.awayClubId, "awayClubId", 128);
+    const awayTeamId = requiredString(request.data?.awayTeamId, "awayTeamId", 128);
+    const kickoffMs = Number(request.data?.kickoffMs);
+    if (homeClubId === awayClubId && homeTeamId === awayTeamId) {
+      throw new HttpsError("invalid-argument", "A team cannot play against itself.");
+    }
+    if (!Number.isFinite(kickoffMs)) throw new HttpsError("invalid-argument", "Invalid kickoff.");
+    const leagueRef = db.collection("leagues").doc(leagueId);
+    const homeRef = db.collection("clubs").doc(homeClubId);
+    const awayRef = db.collection("clubs").doc(awayClubId);
+    const [league, homeMember, awayMember, homeTeam, awayTeam] = await Promise.all([
+      leagueRef.get(),
+      homeRef.collection("members").doc(actorUid).get(),
+      awayRef.collection("members").doc(actorUid).get(),
+      homeRef.collection("teams").doc(homeTeamId).get(),
+      awayRef.collection("teams").doc(awayTeamId).get(),
+    ]);
+    if (!league.exists || league.data()?.status !== "active") {
+      throw new HttpsError("failed-precondition", "League is not active.");
+    }
+    const organizer = league.data()?.organizerClubId === homeClubId &&
+      homeMember.exists && homeMember.data()?.status === "active" &&
+      ["owner", "admin"].includes(homeMember.data()?.role);
+    if (!organizer) throw new HttpsError("permission-denied", "Only the organizer club can schedule league fixtures.");
+    const participants = (league.data()?.participatingTeams ?? []) as Array<{clubId:string;teamId:string}>;
+    const hasHome = participants.some((t) => t.clubId === homeClubId && t.teamId === homeTeamId);
+    const hasAway = participants.some((t) => t.clubId === awayClubId && t.teamId === awayTeamId);
+    if (!hasHome || !hasAway || !homeTeam.exists || !awayTeam.exists) {
+      throw new HttpsError("failed-precondition", "Both teams must be registered in this league.");
+    }
+    const fixtureRef = leagueRef.collection("fixtures").doc();
+    await fixtureRef.create({
+      homeClubId, homeTeamId, homeTeamName: homeTeam.data()?.name ?? "",
+      awayClubId, awayTeamId, awayTeamName: awayTeam.data()?.name ?? "",
+      kickoff: new Date(kickoffMs), status: "scheduled",
+      createdBy: actorUid, createdAt: FieldValue.serverTimestamp(),
+    });
+    return { fixtureId: fixtureRef.id };
+  },
+);
+
+export const recordLeagueFixtureResult = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const actorUid = request.auth.uid;
+    const leagueId = requiredString(request.data?.leagueId, "leagueId", 128);
+    const fixtureId = requiredString(request.data?.fixtureId, "fixtureId", 128);
+    const homeScore = Number(request.data?.homeScore);
+    const awayScore = Number(request.data?.awayScore);
+    if (!Number.isInteger(homeScore) || !Number.isInteger(awayScore) ||
+        homeScore < 0 || awayScore < 0 || homeScore > 99 || awayScore > 99) {
+      throw new HttpsError("invalid-argument", "Scores must be whole numbers from 0 to 99.");
+    }
+    const leagueRef = db.collection("leagues").doc(leagueId);
+    const fixtureRef = leagueRef.collection("fixtures").doc(fixtureId);
+    await db.runTransaction(async (tx) => {
+      const fixture = await tx.get(fixtureRef);
+      if (!fixture.exists) throw new HttpsError("not-found", "Fixture not found.");
+      const data = fixture.data()!;
+      const homeMemberRef = db.collection("clubs").doc(data.homeClubId as string).collection("members").doc(actorUid);
+      const awayMemberRef = db.collection("clubs").doc(data.awayClubId as string).collection("members").doc(actorUid);
+      const [homeMember, awayMember] = await Promise.all([tx.get(homeMemberRef), tx.get(awayMemberRef)]);
+      const canManage = [homeMember, awayMember].some((m) =>
+        m.exists && m.data()?.status === "active" && ["owner", "admin"].includes(m.data()?.role));
+      if (!canManage) throw new HttpsError("permission-denied", "A participating club owner or admin must record the result.");
+      tx.update(fixtureRef, {
+        homeScore, awayScore, status: "completed",
+        resultRecordedBy: actorUid,
+        resultRecordedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { fixtureId, homeScore, awayScore, status: "completed" };
+  },
+);

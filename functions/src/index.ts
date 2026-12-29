@@ -1158,7 +1158,10 @@ export const recordLeagueFixtureResult = onCall(
     const leagueRef = db.collection("leagues").doc(leagueId);
     const fixtureRef = leagueRef.collection("fixtures").doc(fixtureId);
     await db.runTransaction(async (tx) => {
-      const fixture = await tx.get(fixtureRef);
+      const [league, fixture] = await Promise.all([tx.get(leagueRef), tx.get(fixtureRef)]);
+      if (!league.exists || league.data()?.status !== "active") {
+        throw new HttpsError("failed-precondition", "League is not active.");
+      }
       if (!fixture.exists) throw new HttpsError("not-found", "Fixture not found.");
       const data = fixture.data()!;
       const homeMemberRef = db.collection("clubs").doc(data.homeClubId as string).collection("members").doc(actorUid);

@@ -39,6 +39,15 @@ class ClubWorkspaceScreen extends StatelessWidget {
               ),
               Card(
                 child: ListTile(
+                  leading: const Icon(Icons.groups_outlined),
+                  title: const Text('Teams & categories'),
+                  subtitle: const Text('Create and manage U7–U21, senior and women teams.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/clubs/$clubId/teams'),
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.group_add_outlined),
                   title: const Text('Invite members'),
                   subtitle: const Text('Invite administrators, editors and coaches.'),

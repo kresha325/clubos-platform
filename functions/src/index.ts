@@ -85,3 +85,157 @@ export const createClub = onCall({ region: "europe-west1", enforceAppCheck: true
 
   return { clubId: clubRef.id, slug };
 });
+
+const INVITABLE_ROLES = ["admin", "editor", "coach"] as const;
+type ClubRole = typeof INVITABLE_ROLES[number];
+
+function normalizedEmail(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new HttpsError("invalid-argument", "A valid email address is required.");
+  }
+  const email = value.trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpsError("invalid-argument", "A valid email address is required.");
+  }
+  return email;
+}
+
+function requestedRole(value: unknown): ClubRole {
+  if (typeof value !== "string" ||
+      !INVITABLE_ROLES.includes(value as ClubRole)) {
+    throw new HttpsError("invalid-argument", "Role must be admin, editor, or coach.");
+  }
+  return value as ClubRole;
+}
+
+/**
+ * Creates a time-limited invitation. Delivery is intentionally not attempted
+ * here; the returned invitation ID can be used by a trusted email delivery
+ * integration in a later step.
+ */
+export const inviteClubMember = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Sign in before inviting members.");
+    }
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const email = normalizedEmail(request.data?.email);
+    const role = requestedRole(request.data?.role);
+    const callerUid = request.auth.uid;
+    const callerEmail = normalizedEmail(request.auth.token.email);
+
+    const clubRef = db.collection("clubs").doc(clubId);
+    const callerRef = clubRef.collection("members").doc(callerUid);
+    const invitationRef = clubRef.collection("invitations").doc();
+
+    const callerSnapshot = await callerRef.get();
+    if (!callerSnapshot.exists || callerSnapshot.data()?.status !== "active") {
+      throw new HttpsError("permission-denied", "You are not an active member of this club.");
+    }
+    const callerRole = callerSnapshot.data()?.role;
+    if (callerRole !== "owner" && callerRole !== "admin") {
+      throw new HttpsError("permission-denied", "Only owners and administrators can invite members.");
+    }
+    if (callerRole === "admin" && role === "admin") {
+      throw new HttpsError("permission-denied", "Administrators cannot invite other administrators.");
+    }
+
+    const existingMembers = await db.collectionGroup("members")
+      .where("uid", "==", email)
+      .limit(1)
+      .get();
+    // Membership uniqueness is checked against the actual target club below.
+    const targetMemberQuery = await clubRef.collection("members")
+      .where("email", "==", email)
+      .limit(1)
+      .get();
+    if (!targetMemberQuery.empty) {
+      throw new HttpsError("already-exists", "This email is already a club member.");
+    }
+
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await invitationRef.create({
+      clubId,
+      email,
+      role,
+      status: "pending",
+      createdBy: callerUid,
+      createdByEmail: callerEmail,
+      createdAt: FieldValue.serverTimestamp(),
+      expiresAt,
+    });
+
+    return {
+      invitationId: invitationRef.id,
+      expiresAt: expiresAt.toISOString(),
+    };
+  },
+);
+
+export const acceptClubInvitation = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Sign in before accepting an invitation.");
+    }
+    const email = normalizedEmail(request.auth.token.email);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before accepting an invitation.");
+    }
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const invitationId = requiredString(request.data?.invitationId, "invitationId", 128);
+    const uid = request.auth.uid;
+
+    const clubRef = db.collection("clubs").doc(clubId);
+    const invitationRef = clubRef.collection("invitations").doc(invitationId);
+    const memberRef = clubRef.collection("members").doc(uid);
+    const membershipRef = db.collection("userMemberships").doc(uid)
+      .collection("clubs").doc(clubId);
+
+    await db.runTransaction(async (tx) => {
+      const invitationSnapshot = await tx.get(invitationRef);
+      const clubSnapshot = await tx.get(clubRef);
+      const memberSnapshot = await tx.get(memberRef);
+      if (!invitationSnapshot.exists || !clubSnapshot.exists) {
+        throw new HttpsError("not-found", "Invitation or club was not found.");
+      }
+      const invitation = invitationSnapshot.data()!;
+      const expiresAt = invitation.expiresAt?.toDate?.() as Date | undefined;
+      if (invitation.status !== "pending" || !expiresAt || expiresAt.getTime() <= Date.now()) {
+        throw new HttpsError("failed-precondition", "This invitation has expired or was already used.");
+      }
+      if (invitation.email !== email) {
+        throw new HttpsError("permission-denied", "This invitation belongs to a different email address.");
+      }
+      if (memberSnapshot.exists) {
+        throw new HttpsError("already-exists", "You are already a member of this club.");
+      }
+
+      const role = requestedRole(invitation.role);
+      const club = clubSnapshot.data()!;
+      tx.create(memberRef, {
+        uid,
+        email,
+        role,
+        status: "active",
+        createdAt: FieldValue.serverTimestamp(),
+        createdBy: invitation.createdBy,
+      });
+      tx.create(membershipRef, {
+        clubId,
+        clubName: club.name,
+        role,
+        status: "active",
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(invitationRef, {
+        status: "accepted",
+        acceptedBy: uid,
+        acceptedAt: FieldValue.serverTimestamp(),
+      });
+    });
+
+    return { clubId, status: "accepted" };
+  },
+);

@@ -10,6 +10,7 @@ import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/clubs/presentation/create_club_screen.dart';
 import '../features/clubs/presentation/club_workspace_screen.dart';
 import '../features/clubs/presentation/invite_member_screen.dart';
+import '../features/clubs/presentation/accept_invitation_screen.dart';
 
 class _AuthRefresh extends ChangeNotifier {
   _AuthRefresh() {
@@ -64,6 +65,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/dashboard',
       builder: (context, state) => const DashboardScreen(),
+    ),
+    GoRoute(
+      path: '/invite/accept',
+      builder: (context, state) => const AcceptClubInvitationScreen(),
     ),
     GoRoute(
       path: '/clubs/create',

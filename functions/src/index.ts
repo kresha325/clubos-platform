@@ -346,7 +346,137 @@ export const revokeClubInvitation = onCall(
       revokedBy: actorUid,
       revokedAt: FieldValue.serverTimestamp(),
     });
-    await writeClubAudit(clubId, actorUid, "invitation.revoked", invitationId);
+    await db.collection("clubs").doc(clubId).collection("auditLogs").add({
+      action: "invitation.revoked", actorUid, targetUid: invitationId,
+      createdAt: FieldValue.serverTimestamp(),
+    });
     return { invitationId, status: "revoked" };
+  },
+);
+
+
+const WEBSITE_TEXT_FIELDS = ["tagline", "about", "address", "phone", "email", "website", "facebook", "instagram"] as const;
+
+function cleanWebsitePayload(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpsError("invalid-argument", "Website content is required.");
+  }
+  const input = value as Record<string, unknown>;
+  const result: Record<string, string> = {};
+  for (const field of WEBSITE_TEXT_FIELDS) {
+    const raw = input[field];
+    if (raw === undefined || raw === null) {
+      result[field] = "";
+      continue;
+    }
+    if (typeof raw !== "string" || raw.length > 3000) {
+      throw new HttpsError("invalid-argument", `${field} must be text under 3000 characters.`);
+    }
+    result[field] = raw.trim();
+  }
+  const name = input.name;
+  if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 100) {
+    throw new HttpsError("invalid-argument", "Club website name must contain 2–100 characters.");
+  }
+  result.name = name.trim();
+  return result;
+}
+
+async function requireWebsiteEditor(clubId: string, uid: string) {
+  const ref = db.collection("clubs").doc(clubId).collection("members").doc(uid);
+  const snap = await ref.get();
+  const role = snap.data()?.role;
+  if (!snap.exists || snap.data()?.status !== "active" ||
+      !["owner", "admin", "editor"].includes(role)) {
+    throw new HttpsError("permission-denied", "You do not have permission to edit this website.");
+  }
+  return role as string;
+}
+
+export const saveClubWebsiteDraft = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const content = cleanWebsitePayload(request.data?.content);
+    await requireWebsiteEditor(clubId, request.auth.uid);
+    const clubRef = db.collection("clubs").doc(clubId);
+    const club = await clubRef.get();
+    if (!club.exists) throw new HttpsError("not-found", "Club not found.");
+    await clubRef.collection("website").doc("draft").set({
+      ...content,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: request.auth.uid,
+    }, { merge: true });
+    return { saved: true };
+  },
+);
+
+export const publishClubWebsite = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const uid = request.auth.uid;
+    const role = await requireWebsiteEditor(clubId, uid);
+    if (!["owner", "admin"].includes(role)) {
+      throw new HttpsError("permission-denied", "Only the owner or an administrator can publish the website.");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const [clubSnap, draftSnap] = await Promise.all([
+      clubRef.get(),
+      clubRef.collection("website").doc("draft").get(),
+    ]);
+    if (!clubSnap.exists || !draftSnap.exists) {
+      throw new HttpsError("failed-precondition", "Save website content before publishing.");
+    }
+    const club = clubSnap.data()!;
+    const slug = requiredString(club.slug, "slug", 48);
+    const draft = draftSnap.data()!;
+    const publicRef = db.collection("publicSites").doc(slug);
+    await db.runTransaction(async (tx) => {
+      tx.set(publicRef, {
+        clubId,
+        slug,
+        name: draft.name,
+        tagline: draft.tagline ?? "",
+        about: draft.about ?? "",
+        address: draft.address ?? "",
+        phone: draft.phone ?? "",
+        email: draft.email ?? "",
+        website: draft.website ?? "",
+        facebook: draft.facebook ?? "",
+        instagram: draft.instagram ?? "",
+        published: true,
+        publishedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.update(clubRef, {
+        websitePublished: true,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { slug, published: true };
+  },
+);
+
+export const unpublishClubWebsite = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const role = await requireWebsiteEditor(clubId, request.auth.uid);
+    if (!["owner", "admin"].includes(role)) {
+      throw new HttpsError("permission-denied", "Only the owner or an administrator can unpublish the website.");
+    }
+    const club = await db.collection("clubs").doc(clubId).get();
+    if (!club.exists) throw new HttpsError("not-found", "Club not found.");
+    const slug = requiredString(club.data()?.slug, "slug", 48);
+    await db.collection("publicSites").doc(slug).update({
+      published: false,
+      unpublishedAt: FieldValue.serverTimestamp(),
+    });
+    await club.ref.update({ websitePublished: false, updatedAt: FieldValue.serverTimestamp() });
+    return { slug, published: false };
   },
 );

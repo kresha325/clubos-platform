@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
@@ -24,6 +25,39 @@ class _WebsiteBuilderScreenState extends State<WebsiteBuilderScreen> {
   String? _message;
   String? _error;
   bool _published = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDraft();
+  }
+
+  Future<void> _loadDraft() async {
+    try {
+      final clubRef = FirebaseFirestore.instance.collection('clubs').doc(widget.clubId);
+      final results = await Future.wait([
+        clubRef.collection('website').doc('draft').get(),
+        clubRef.get(),
+      ]);
+      final draft = results[0].data();
+      final club = results[1].data();
+      if (!mounted) return;
+      if (draft != null) {
+        _name.text = draft['name'] as String? ?? widget.initialName;
+        _tagline.text = draft['tagline'] as String? ?? '';
+        _about.text = draft['about'] as String? ?? '';
+        _address.text = draft['address'] as String? ?? '';
+        _phone.text = draft['phone'] as String? ?? '';
+        _email.text = draft['email'] as String? ?? '';
+        _website.text = draft['website'] as String? ?? '';
+        _facebook.text = draft['facebook'] as String? ?? '';
+        _instagram.text = draft['instagram'] as String? ?? '';
+      }
+      setState(() => _published = club?['websitePublished'] == true);
+    } catch (_) {
+      // The form remains usable; save/publish will surface permission errors.
+    }
+  }
 
   @override
   void dispose() {

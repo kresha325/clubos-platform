@@ -48,6 +48,15 @@ class ClubWorkspaceScreen extends StatelessWidget {
               ),
               Card(
                 child: ListTile(
+                  leading: const Icon(Icons.calendar_month_outlined),
+                  title: const Text('Coaches & training'),
+                  subtitle: const Text('Assign coaches and schedule team training sessions.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/clubs/$clubId/training'),
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.person_add_alt_1_outlined),
                   title: const Text('Players & roster'),
                   subtitle: const Text('Register players and manage private club roster records.'),

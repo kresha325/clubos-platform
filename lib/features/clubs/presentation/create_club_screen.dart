@@ -1,4 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -55,11 +57,9 @@ class _CreateClubScreenState extends State<CreateClubScreen> {
     });
     try {
       final result = await ClubRepository(
-        // Repositories are injected in the dashboard; this screen uses the same Firebase instances.
-        // Kept here to avoid direct client writes to protected tenant documents.
-        throw UnimplementedError(),
-        throw UnimplementedError(),
-        throw UnimplementedError(),
+        FirebaseFirestore.instance,
+        FirebaseAuth.instance,
+        FirebaseFunctions.instanceFor(region: 'europe-west1'),
       ).createClub(name: name, slug: slug);
       if (!mounted) return;
       await Clipboard.setData(ClipboardData(text: result.slug));

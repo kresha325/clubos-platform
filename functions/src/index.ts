@@ -932,3 +932,57 @@ export const recordPlayerMatchPerformance = onCall(
     return { saved: true, playerId, matchId };
   },
 );
+
+
+export const createClubSeason = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const actorUid = request.auth.uid;
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const name = requiredString(request.data?.name, "name", 100);
+    const startsAtMs = Number(request.data?.startsAtMs);
+    const endsAtMs = Number(request.data?.endsAtMs);
+    if (!Number.isFinite(startsAtMs) || !Number.isFinite(endsAtMs) ||
+        endsAtMs <= startsAtMs || endsAtMs - startsAtMs > 370 * 24 * 60 * 60 * 1000) {
+      throw new HttpsError("invalid-argument", "Season dates are invalid (maximum 370 days).");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const member = await clubRef.collection("members").doc(actorUid).get();
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin", "editor"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "Only club managers can create seasons.");
+    }
+    const seasonRef = clubRef.collection("seasons").doc();
+    await seasonRef.create({
+      name,
+      startsAt: new Date(startsAtMs),
+      endsAt: new Date(endsAtMs),
+      status: "active",
+      createdBy: actorUid,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { seasonId: seasonRef.id };
+  },
+);
+
+export const closeClubSeason = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const seasonId = requiredString(request.data?.seasonId, "seasonId", 128);
+    const clubRef = db.collection("clubs").doc(clubId);
+    const member = await clubRef.collection("members").doc(request.auth.uid).get();
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "Only club owners and admins can close a season.");
+    }
+    const seasonRef = clubRef.collection("seasons").doc(seasonId);
+    const season = await seasonRef.get();
+    if (!season.exists) throw new HttpsError("not-found", "Season not found.");
+    await seasonRef.update({ status: "closed", closedAt: FieldValue.serverTimestamp(), closedBy: request.auth.uid });
+    return { seasonId, status: "closed" };
+  },
+);

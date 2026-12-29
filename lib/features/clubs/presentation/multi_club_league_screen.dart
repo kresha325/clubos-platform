@@ -39,6 +39,17 @@ class _MultiClubLeagueScreenState extends State<MultiClubLeagueScreen> {
     finally { if (mounted) setState(() => _busy = false); }
   }
 
+  Future<void> _activateLeague() async {
+    if (_leagueId == null) return;
+    setState(() { _busy = true; _message = null; });
+    try {
+      await _functions.httpsCallable('activateMultiClubLeague').call({'leagueId': _leagueId});
+      if (mounted) setState(() => _message = 'League activated. Fixtures can now be scheduled.');
+    } on FirebaseFunctionsException catch (e) {
+      if (mounted) setState(() => _message = e.message ?? 'Could not activate league.');
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+
   Future<void> _registerTeam() async {
     if (_leagueId == null || _teamId == null) return;
     setState(() { _busy = true; _message = null; });
@@ -115,6 +126,8 @@ class _MultiClubLeagueScreenState extends State<MultiClubLeagueScreen> {
           const SizedBox(height: 12),
           Text('${data['name']} • ${data['category']} • ${data['status']}'),
           Text('Registered teams: ${teams.length}'),
+          if (data['organizerClubId'] == widget.clubId && data['status'] == 'registration')
+            Align(alignment: Alignment.centerRight, child: FilledButton.tonal(onPressed: _busy || teams.length < 2 ? null : _activateLeague, child: const Text('Activate league'))),
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(stream: club.collection('teams').where('status', isEqualTo: 'active').snapshots(), builder: (context, teamSnap) {
             if (!teamSnap.hasData) return const LinearProgressIndicator();
             final eligible = teamSnap.data!.docs.where((t) => t.data()['category'] == data['category']).toList();

@@ -26,7 +26,7 @@ class ClubWorkspaceScreen extends StatelessWidget {
             children: [
               Text(data['name'] as String? ?? 'Club', style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 8),
-              Text('Website address: clubos.app/${data['slug'] ?? ''}'),
+              Text('Website address: clubos.app/site/${data['slug'] ?? ''}'),
               const SizedBox(height: 24),
               Card(
                 child: ListTile(

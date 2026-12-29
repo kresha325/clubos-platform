@@ -36,6 +36,32 @@ class ClubRepository {
     });
   }
 
+  Future<ClubInvitationResult> inviteMember({
+    required String clubId,
+    required String email,
+    required String role,
+  }) async {
+    final response = await _functions.httpsCallable('inviteClubMember').call<Map<String, dynamic>>({
+      'clubId': clubId,
+      'email': email.trim(),
+      'role': role,
+    });
+    return ClubInvitationResult(
+      invitationId: response.data['invitationId'] as String,
+      expiresAt: DateTime.parse(response.data['expiresAt'] as String),
+    );
+  }
+
+  Future<void> acceptInvitation({
+    required String clubId,
+    required String invitationId,
+  }) async {
+    await _functions.httpsCallable('acceptClubInvitation').call({
+      'clubId': clubId,
+      'invitationId': invitationId,
+    });
+  }
+
   Future<ClubCreationResult> createClub({
     required String name,
     required String slug,
@@ -64,4 +90,14 @@ class ClubCreationResult {
 
   final String clubId;
   final String slug;
+}
+
+class ClubInvitationResult {
+  const ClubInvitationResult({
+    required this.invitationId,
+    required this.expiresAt,
+  });
+
+  final String invitationId;
+  final DateTime expiresAt;
 }

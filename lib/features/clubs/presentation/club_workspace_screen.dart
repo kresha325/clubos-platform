@@ -44,6 +44,15 @@ class ClubWorkspaceScreen extends StatelessWidget {
                   onTap: () => context.push('/clubs/$clubId/invite'),
                 ),
               ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.manage_accounts_outlined),
+                  title: const Text('Members & permissions'),
+                  subtitle: const Text('Manage roles, access and pending invitations.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/clubs/$clubId/members'),
+                ),
+              ),
             ],
           );
         },

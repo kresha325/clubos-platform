@@ -36,6 +36,53 @@ class ClubRepository {
     });
   }
 
+  Stream<List<Map<String, dynamic>>> watchMembers(String clubId) {
+    return _firestore.collection('clubs').doc(clubId).collection('members')
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => <String, dynamic>{'uid': doc.id, ...doc.data()})
+            .toList()
+          ..sort((a, b) => (a['email'] as String? ?? '')
+              .compareTo(b['email'] as String? ?? '')));
+  }
+
+  Stream<List<Map<String, dynamic>>> watchPendingInvitations(String clubId) {
+    return _firestore.collection('clubs').doc(clubId).collection('invitations')
+        .where('status', isEqualTo: 'pending')
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+            .toList());
+  }
+
+  Future<void> updateMemberRole({
+    required String clubId,
+    required String targetUid,
+    required String role,
+  }) async {
+    await _functions.httpsCallable('updateClubMemberRole').call({
+      'clubId': clubId, 'targetUid': targetUid, 'role': role,
+    });
+  }
+
+  Future<void> deactivateMember({
+    required String clubId,
+    required String targetUid,
+  }) async {
+    await _functions.httpsCallable('deactivateClubMember').call({
+      'clubId': clubId, 'targetUid': targetUid,
+    });
+  }
+
+  Future<void> revokeInvitation({
+    required String clubId,
+    required String invitationId,
+  }) async {
+    await _functions.httpsCallable('revokeClubInvitation').call({
+      'clubId': clubId, 'invitationId': invitationId,
+    });
+  }
+
   Future<ClubInvitationResult> inviteMember({
     required String clubId,
     required String email,

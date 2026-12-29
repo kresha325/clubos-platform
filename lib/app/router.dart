@@ -13,6 +13,7 @@ import '../features/clubs/presentation/invite_member_screen.dart';
 import '../features/clubs/presentation/accept_invitation_screen.dart';
 import '../features/clubs/presentation/member_management_screen.dart';
 import '../features/clubs/presentation/website_builder_screen.dart';
+import '../features/clubs/presentation/public_club_site_screen.dart';
 
 class _AuthRefresh extends ChangeNotifier {
   _AuthRefresh() {
@@ -29,13 +30,16 @@ final appRouter = GoRouter(
   redirect: (context, state) {
     final user = FirebaseAuth.instance.currentUser;
     final path = state.uri.path;
+    final isPublicSiteRoute = path.startsWith('/site/');
     final isPublicAuthRoute = path == '/sign-in' ||
         path == '/register' ||
         path == '/forgot-password';
 
     if (user == null) {
-      return isPublicAuthRoute ? null : '/sign-in';
+      return (isPublicAuthRoute || isPublicSiteRoute) ? null : '/sign-in';
     }
+
+    if (isPublicSiteRoute) return null;
 
     if (!user.emailVerified && path != '/verify-email') {
       return '/verify-email';
@@ -48,6 +52,12 @@ final appRouter = GoRouter(
     return null;
   },
   routes: [
+    GoRoute(
+      path: '/site/:slug',
+      builder: (context, state) => PublicClubSiteScreen(
+        slug: state.pathParameters['slug']!,
+      ),
+    ),
     GoRoute(
       path: '/sign-in',
       builder: (context, state) => const SignInScreen(),

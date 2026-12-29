@@ -57,7 +57,10 @@ class _CoachProfilesScreenState extends State<CoachProfilesScreen> {
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
           final coaches = snapshot.data!.docs;
           if (coaches.isEmpty) return const Center(child: Text('No active coaches. Invite a member with the Coach role first.'));
-          if (_coachUid == null || !coaches.any((coach) => coach.id == _coachUid)) _coachUid = coaches.first.id;
+          if (_coachUid == null || !coaches.any((coach) => coach.id == _coachUid)) {
+            _coachUid = coaches.first.id;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _loadProfile(_coachUid!));
+          }
           return ListView(padding: const EdgeInsets.all(20), children: [
             DropdownButtonFormField<String>(
               value: _coachUid,
@@ -72,18 +75,6 @@ class _CoachProfilesScreenState extends State<CoachProfilesScreen> {
               },
             ),
             const SizedBox(height: 16),
-            if (_coachUid != null) StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-              stream: club.collection('coachProfiles').doc(_coachUid).snapshots(),
-              builder: (context, profileSnapshot) {
-                final profile = profileSnapshot.data?.data();
-                if (profile != null && !_busy) {
-                  _bio.text = profile['bio'] as String? ?? '';
-                  _qualification.text = profile['qualification'] as String? ?? '';
-                  _license.text = profile['license'] as String? ?? '';
-                }
-                return const SizedBox.shrink();
-              },
-            ),
             TextField(controller: _bio, maxLines: 4, decoration: const InputDecoration(labelText: 'Professional biography', border: OutlineInputBorder())),
             const SizedBox(height: 12),
             TextField(controller: _qualification, decoration: const InputDecoration(labelText: 'Qualifications', border: OutlineInputBorder())),

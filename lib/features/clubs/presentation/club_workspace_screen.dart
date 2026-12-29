@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 class ClubWorkspaceScreen extends StatelessWidget {
   const ClubWorkspaceScreen({required this.clubId, super.key});
@@ -34,11 +35,13 @@ class ClubWorkspaceScreen extends StatelessWidget {
                   subtitle: Text('Coming in the next development step.'),
                 ),
               ),
-              const Card(
+              Card(
                 child: ListTile(
-                  leading: Icon(Icons.groups_outlined),
-                  title: Text('Members and roles'),
-                  subtitle: Text('Secure invitations will be added next.'),
+                  leading: const Icon(Icons.group_add_outlined),
+                  title: const Text('Invite members'),
+                  subtitle: const Text('Invite administrators, editors and coaches.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/clubs/$clubId/invite'),
                 ),
               ),
             ],

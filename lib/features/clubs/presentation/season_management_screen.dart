@@ -88,7 +88,7 @@ class _SeasonManagementScreenState extends State<SeasonManagementScreen> {
       const Text('Points: win 3 • draw 1 • loss 0. Only completed matches assigned to the selected season are counted.'),
       const SizedBox(height: 10),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: club.collection('matches').where('seasonId', isEqualTo: _seasonId ?? '__none__').where('status', isEqualTo: 'completed').snapshots(),
+        stream: club.collection('matches').where('status', isEqualTo: 'completed').snapshots(),
         builder: (context, snapshot) {
           if (_seasonId == null) return const Text('Select a season.');
           if (snapshot.hasError) return const Text('Could not calculate standings.');
@@ -96,6 +96,7 @@ class _SeasonManagementScreenState extends State<SeasonManagementScreen> {
           final rows = <String, Map<String, dynamic>>{};
           for (final doc in snapshot.data!.docs) {
             final m = doc.data();
+            if (m['seasonId'] != _seasonId) continue;
             final teamId = m['teamId'] as String? ?? '';
             if (teamId.isEmpty) continue;
             final teamName = m['teamName'] as String? ?? m['teamCategory'] as String? ?? 'Team';

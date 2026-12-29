@@ -23,6 +23,7 @@ class ClubRepository {
         .asyncMap((memberships) async {
       final clubs = <Club>[];
       for (final membership in memberships.docs) {
+        if (membership.data()['status'] != 'active') continue;
         final snapshot = await _firestore
             .collection('clubs')
             .doc(membership.id)

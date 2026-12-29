@@ -29,7 +29,7 @@ function makeSlug(value: string): string {
  * Creates a tenant, its owner membership, and the user's membership index
  * atomically. Clients cannot write any of these documents directly.
  */
-export const createClub = onCall({ region: "europe-west3", enforceAppCheck: true }, async (request) => {
+export const createClub = onCall({ region: "europe-west1", enforceAppCheck: true }, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Sign in before creating a club.");
   }

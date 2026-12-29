@@ -539,3 +539,51 @@ export const updateClubTeamStatus = onCall(
     return { teamId, status };
   },
 );
+
+
+export const registerClubPlayer = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const firstName = requiredString(request.data?.firstName, "firstName", 60);
+    const lastName = requiredString(request.data?.lastName, "lastName", 60);
+    const position = requiredString(request.data?.position, "position", 40);
+    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    const birthYear = Number(request.data?.birthYear);
+    const currentYear = new Date().getUTCFullYear();
+    if (!Number.isInteger(birthYear) || birthYear < currentYear - 60 || birthYear > currentYear) {
+      throw new HttpsError("invalid-argument", "Birth year is outside the supported range.");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const member = await clubRef.collection("members").doc(request.auth.uid).get();
+    if (!member.exists || member.data()?.status !== "active" ||
+        !["owner", "admin", "editor", "coach"].includes(member.data()?.role)) {
+      throw new HttpsError("permission-denied", "You cannot register players for this club.");
+    }
+    const teamRef = clubRef.collection("teams").doc(teamId);
+    const team = await teamRef.get();
+    if (!team.exists || team.data()?.status !== "active") {
+      throw new HttpsError("failed-precondition", "Select an active team.");
+    }
+    const playerRef = clubRef.collection("players").doc();
+    await playerRef.create({
+      firstName,
+      lastName,
+      birthYear,
+      position,
+      teamId,
+      teamCategory: team.data()?.category ?? "",
+      status: "active",
+      guardianConsent: false,
+      publicProfile: false,
+      createdAt: FieldValue.serverTimestamp(),
+      createdBy: request.auth.uid,
+    });
+    await teamRef.update({
+      playerCount: FieldValue.increment(1),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { playerId: playerRef.id, publicProfile: false, guardianConsent: false };
+  },
+);

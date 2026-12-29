@@ -19,6 +19,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate Firebase Hosting credentials
+        env:
+          FIREBASE_DEPLOY_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_CLUBOS_PLATFORM_E4CEF }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          credentials = os.environ.get("FIREBASE_DEPLOY_CREDENTIALS", "")
+          if not credentials:
+              sys.exit("Missing GitHub Actions repository secret: FIREBASE_SERVICE_ACCOUNT or FIREBASE_SERVICE_ACCOUNT_CLUBOS_PLATFORM_E4CEF")
+          try:
+              account = json.loads(credentials)
+          except (ValueError, TypeError):
+              sys.exit("Firebase deploy secret must contain the complete service account JSON.")
+          if not isinstance(account, dict) or account.get("type") != "service_account" or account.get("project_id") != "clubos-platform-e4cef":
+              sys.exit("Firebase deploy secret is not a service account for clubos-platform-e4cef.")
+          if not account.get("client_email") or not account.get("private_key"):
+              sys.exit("Firebase deploy secret is missing required service account fields.")
+          print("Firebase Hosting credential format validated; permissions are checked during deployment.")
+          PY
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -48,6 +71,6 @@ jobs:
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_CLUBOS_PLATFORM_E4CEF }}
           projectId: clubos-platform-e4cef
           channelId: live

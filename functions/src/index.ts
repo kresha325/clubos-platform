@@ -247,22 +247,6 @@ async function requireClubManager(clubId: string, uid: string) {
   return snapshot.data()!;
 }
 
-async function writeClubAudit(
-  clubId: string,
-  actorUid: string,
-  action: string,
-  targetUid: string,
-  details: Record<string, unknown> = {},
-) {
-  await db.collection("clubs").doc(clubId).collection("auditLogs").add({
-    action,
-    actorUid,
-    targetUid,
-    details,
-    createdAt: FieldValue.serverTimestamp(),
-  });
-}
-
 export const updateClubMemberRole = onCall(
   { region: "europe-west1", enforceAppCheck: true },
   async (request) => {

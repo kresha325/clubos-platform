@@ -1,14 +1,62 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/auth/presentation/forgot_password_screen.dart';
+import '../features/auth/presentation/register_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
+import '../features/auth/presentation/verify_email_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
+
+class _AuthRefresh extends ChangeNotifier {
+  _AuthRefresh() {
+    FirebaseAuth.instance.authStateChanges().listen((_) => notifyListeners());
+    FirebaseAuth.instance.idTokenChanges().listen((_) => notifyListeners());
+  }
+}
+
+final _authRefresh = _AuthRefresh();
 
 final appRouter = GoRouter(
   initialLocation: '/dashboard',
+  refreshListenable: _authRefresh,
+  redirect: (context, state) {
+    final user = FirebaseAuth.instance.currentUser;
+    final path = state.uri.path;
+    final isPublicAuthRoute = path == '/sign-in' ||
+        path == '/register' ||
+        path == '/forgot-password';
+
+    if (user == null) {
+      return isPublicAuthRoute ? null : '/sign-in';
+    }
+
+    if (!user.emailVerified && path != '/verify-email') {
+      return '/verify-email';
+    }
+
+    if (user.emailVerified && (isPublicAuthRoute || path == '/verify-email')) {
+      return '/dashboard';
+    }
+
+    return null;
+  },
   routes: [
     GoRoute(
       path: '/sign-in',
       builder: (context, state) => const SignInScreen(),
+    ),
+    GoRoute(
+      path: '/register',
+      builder: (context, state) => const RegisterScreen(),
+    ),
+    GoRoute(
+      path: '/forgot-password',
+      builder: (context, state) => const ForgotPasswordScreen(),
+    ),
+    GoRoute(
+      path: '/verify-email',
+      builder: (context, state) => const VerifyEmailScreen(),
     ),
     GoRoute(
       path: '/dashboard',

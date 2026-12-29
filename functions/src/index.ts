@@ -912,7 +912,7 @@ export const recordPlayerMatchPerformance = onCall(
       tx.set(performanceRef, {
         playerId, teamId: match.data()?.teamId,
         minutes, goals, assists, yellowCards, redCards, isMvp,
-        updatedBy: request.auth.uid,
+        updatedBy: request.auth!.uid,
         updatedAt: FieldValue.serverTimestamp(),
       });
       tx.set(playerRef, {

@@ -28,11 +28,13 @@ class ClubWorkspaceScreen extends StatelessWidget {
               const SizedBox(height: 8),
               Text('Website address: clubos.app/${data['slug'] ?? ''}'),
               const SizedBox(height: 24),
-              const Card(
+              Card(
                 child: ListTile(
-                  leading: Icon(Icons.web),
-                  title: Text('Website builder'),
-                  subtitle: Text('Coming in the next development step.'),
+                  leading: const Icon(Icons.web),
+                  title: const Text('Website builder'),
+                  subtitle: const Text('Edit club information and publish the public website.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/clubs/$clubId/website?name=' + Uri.encodeComponent(data['name'] as String? ?? '')),
                 ),
               ),
               Card(

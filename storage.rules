@@ -1,0 +1,41 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberDoc(clubId) {
+      return firestore.get(/databases/(default)/documents/clubs/$(clubId)/members/$(request.auth.uid));
+    }
+
+    function isMember(clubId) {
+      return signedIn() && memberDoc(clubId).data.status == 'active';
+    }
+
+    function isAdmin(clubId) {
+      return isMember(clubId) && memberDoc(clubId).data.role in ['owner', 'admin'];
+    }
+
+    // Club-managed assets are private to active club members.
+    match /club-assets/{clubId}/{allPaths=**} {
+      allow read: if isMember(clubId);
+      allow write: if isAdmin(clubId)
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Public website assets are readable only while the matching site is published.
+    match /public-sites/{slug}/{allPaths=**} {
+      allow read: if firestore.get(
+        /databases/(default)/documents/publicSites/$(slug)
+      ).data.published == true;
+      allow write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

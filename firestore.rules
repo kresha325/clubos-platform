@@ -56,7 +56,9 @@ service cloud.firestore {
     }
 
     match /publicSites/{slug}/{document=**} {
-      allow read: if true;
+      allow read: if get(
+        /databases/$(database)/documents/publicSites/$(slug)
+      ).data.published == true;
       allow write: if false;
     }
 

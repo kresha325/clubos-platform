@@ -851,3 +851,83 @@ export const recordClubMatchResult = onCall(
     return { matchId, homeScore, awayScore, status: "completed" };
   },
 );
+
+
+export const recordPlayerMatchPerformance = onCall(
+  { region: "europe-west1", enforceAppCheck: true },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const matchId = requiredString(request.data?.matchId, "matchId", 128);
+    const playerId = requiredString(request.data?.playerId, "playerId", 128);
+    const minutes = Number(request.data?.minutes);
+    const goals = Number(request.data?.goals);
+    const assists = Number(request.data?.assists);
+    const yellowCards = Number(request.data?.yellowCards ?? 0);
+    const redCards = Number(request.data?.redCards ?? 0);
+    const isMvp = request.data?.isMvp === true;
+    const values = [minutes, goals, assists, yellowCards, redCards];
+    if (values.some((v) => !Number.isInteger(v)) ||
+        minutes < 0 || minutes > 150 || goals < 0 || goals > 20 ||
+        assists < 0 || assists > 20 || yellowCards < 0 || yellowCards > 2 ||
+        redCards < 0 || redCards > 1) {
+      throw new HttpsError("invalid-argument", "Performance values are outside valid limits.");
+    }
+    const clubRef = db.collection("clubs").doc(clubId);
+    const matchRef = clubRef.collection("matches").doc(matchId);
+    const playerRef = clubRef.collection("players").doc(playerId);
+    const memberRef = clubRef.collection("members").doc(request.auth.uid);
+    const performanceRef = matchRef.collection("playerPerformance").doc(playerId);
+    await db.runTransaction(async (tx) => {
+      const [member, match, player, previous] = await Promise.all([
+        tx.get(memberRef), tx.get(matchRef), tx.get(playerRef), tx.get(performanceRef),
+      ]);
+      if (!member.exists || member.data()?.status !== "active" ||
+          !["owner", "admin", "editor", "coach"].includes(member.data()?.role)) {
+        throw new HttpsError("permission-denied", "You cannot record player performance.");
+      }
+      if (!match.exists || match.data()?.status !== "completed") {
+        throw new HttpsError("failed-precondition", "Performance can only be recorded for a completed match.");
+      }
+      if (!player.exists || player.data()?.status !== "active" ||
+          player.data()?.teamId !== match.data()?.teamId) {
+        throw new HttpsError("failed-precondition", "Player must belong to the match team and be active.");
+      }
+      if (member.data()?.role === "coach") {
+        const team = await tx.get(clubRef.collection("teams").doc(match.data()?.teamId as string));
+        if (!team.exists || !((team.data()?.coachUids ?? []) as string[]).includes(request.auth!.uid)) {
+          throw new HttpsError("permission-denied", "You are not assigned to this team.");
+        }
+      }
+      const old = previous.data() ?? {};
+      const delta = {
+        appearances: previous.exists ? 0 : 1,
+        minutes: minutes - Number(old.minutes ?? 0),
+        goals: goals - Number(old.goals ?? 0),
+        assists: assists - Number(old.assists ?? 0),
+        yellowCards: yellowCards - Number(old.yellowCards ?? 0),
+        redCards: redCards - Number(old.redCards ?? 0),
+        mvpAwards: (isMvp ? 1 : 0) - (old.isMvp === true ? 1 : 0),
+      };
+      tx.set(performanceRef, {
+        playerId, teamId: match.data()?.teamId,
+        minutes, goals, assists, yellowCards, redCards, isMvp,
+        updatedBy: request.auth.uid,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(playerRef, {
+        stats: {
+          appearances: FieldValue.increment(delta.appearances),
+          minutes: FieldValue.increment(delta.minutes),
+          goals: FieldValue.increment(delta.goals),
+          assists: FieldValue.increment(delta.assists),
+          yellowCards: FieldValue.increment(delta.yellowCards),
+          redCards: FieldValue.increment(delta.redCards),
+          mvpAwards: FieldValue.increment(delta.mvpAwards),
+        },
+        statsUpdatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    });
+    return { saved: true, playerId, matchId };
+  },
+);

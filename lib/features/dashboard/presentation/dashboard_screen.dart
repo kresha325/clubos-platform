@@ -49,8 +49,7 @@ class DashboardScreen extends StatelessWidget {
                 }
 
                 final clubs = snapshot.data ?? const <Club>[];
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                return ListView(
                   children: [
                     Text('Dashboard', style: Theme.of(context).textTheme.headlineMedium),
                     const SizedBox(height: 8),

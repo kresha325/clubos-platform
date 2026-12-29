@@ -14,6 +14,7 @@ class _MatchManagementScreenState extends State<MatchManagementScreen> {
   final _venue = TextEditingController();
   final _competition = TextEditingController();
   String? _teamId;
+  String? _seasonId;
   DateTime _kickoff = DateTime.now().add(const Duration(days: 2));
   TimeOfDay _time = const TimeOfDay(hour: 15, minute: 0);
   bool _busy = false;
@@ -42,7 +43,7 @@ class _MatchManagementScreenState extends State<MatchManagementScreen> {
       await FirebaseFunctions.instanceFor(region: 'europe-west1').httpsCallable('createClubMatch').call({
         'clubId': widget.clubId, 'teamId': _teamId,
         'opponent': _opponent.text.trim(), 'venue': _venue.text.trim(),
-        'competition': _competition.text.trim(), 'kickoffMs': kickoff.millisecondsSinceEpoch,
+        'competition': _competition.text.trim(), 'seasonId': _seasonId, 'kickoffMs': kickoff.millisecondsSinceEpoch,
       });
       if (mounted) {
         _opponent.clear(); _venue.clear(); _competition.clear();
@@ -113,6 +114,26 @@ class _MatchManagementScreenState extends State<MatchManagementScreen> {
               decoration: const InputDecoration(labelText: 'Team', border: OutlineInputBorder()),
               items: teams.map((team) => DropdownMenuItem(value: team.id, child: Text('${team.data()['name'] ?? 'Team'} • ${team.data()['category'] ?? ''}'))).toList(),
               onChanged: (value) => setState(() => _teamId = value),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: club.collection('seasons').where('status', isEqualTo: 'active').orderBy('startsAt', descending: true).snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return const Text('Could not load active seasons.');
+            if (!snapshot.hasData) return const LinearProgressIndicator();
+            final seasons = snapshot.data!.docs;
+            if (seasons.isEmpty) {
+              _seasonId = null;
+              return const Text('No active season. You can schedule this match without linking it to a season.');
+            }
+            if (_seasonId == null || !seasons.any((s) => s.id == _seasonId)) _seasonId = seasons.first.id;
+            return DropdownButtonFormField<String>(
+              value: _seasonId,
+              decoration: const InputDecoration(labelText: 'Season (optional)', border: OutlineInputBorder()),
+              items: seasons.map((s) => DropdownMenuItem(value: s.id, child: Text(s.data()['name'] as String? ?? 'Season'))).toList(),
+              onChanged: (v) => setState(() => _seasonId = v),
             );
           },
         ),

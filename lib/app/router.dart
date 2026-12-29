@@ -7,6 +7,8 @@ import '../features/auth/presentation/register_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/auth/presentation/verify_email_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
+import '../features/clubs/presentation/create_club_screen.dart';
+import '../features/clubs/presentation/club_workspace_screen.dart';
 
 class _AuthRefresh extends ChangeNotifier {
   _AuthRefresh() {
@@ -61,6 +63,16 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/dashboard',
       builder: (context, state) => const DashboardScreen(),
+    ),
+    GoRoute(
+      path: '/clubs/create',
+      builder: (context, state) => const CreateClubScreen(),
+    ),
+    GoRoute(
+      path: '/clubs/:clubId',
+      builder: (context, state) => ClubWorkspaceScreen(
+        clubId: state.pathParameters['clubId']!,
+      ),
     ),
   ],
 );

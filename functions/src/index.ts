@@ -16,6 +16,14 @@ function requiredString(value: unknown, field: string, maxLength: number): strin
   return normalized;
 }
 
+function requiredId(value: unknown, field: string): string {
+  const id = requiredString(value, field, 128);
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    throw new HttpsError("invalid-argument", `${field} must be a single valid document identifier.`);
+  }
+  return id;
+}
+
 function makeSlug(value: string): string {
   return value.normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -119,12 +127,15 @@ function requestedRole(value: unknown): ClubRole {
  * integration in a later step.
  */
 export const inviteClubMember = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Sign in before inviting members.");
     }
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before inviting members.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
     const email = normalizedEmail(request.data?.email);
     const role = requestedRole(request.data?.role);
     const callerUid = request.auth.uid;
@@ -174,7 +185,7 @@ export const inviteClubMember = onCall(
 );
 
 export const acceptClubInvitation = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Sign in before accepting an invitation.");
@@ -183,8 +194,8 @@ export const acceptClubInvitation = onCall(
     if (request.auth.token.email_verified !== true) {
       throw new HttpsError("failed-precondition", "Verify your email before accepting an invitation.");
     }
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const invitationId = requiredString(request.data?.invitationId, "invitationId", 128);
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const invitationId = requiredId(request.data?.invitationId, "invitationId");
     const uid = request.auth.uid;
 
     const clubRef = db.collection("clubs").doc(clubId);
@@ -252,11 +263,14 @@ async function requireClubManager(clubId: string, uid: string) {
 }
 
 export const updateClubMemberRole = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const targetUid = requiredString(request.data?.targetUid, "targetUid", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const targetUid = requiredId(request.data?.targetUid, "targetUid");
     const role = requestedRole(request.data?.role);
     const actorUid = request.auth.uid;
     const actor = await requireClubManager(clubId, actorUid);
@@ -293,11 +307,14 @@ export const updateClubMemberRole = onCall(
 );
 
 export const deactivateClubMember = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const targetUid = requiredString(request.data?.targetUid, "targetUid", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const targetUid = requiredId(request.data?.targetUid, "targetUid");
     const actorUid = request.auth.uid;
     const actor = await requireClubManager(clubId, actorUid);
     const memberRef = db.collection("clubs").doc(clubId).collection("members").doc(targetUid);
@@ -333,11 +350,14 @@ export const deactivateClubMember = onCall(
 );
 
 export const revokeClubInvitation = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const invitationId = requiredString(request.data?.invitationId, "invitationId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const invitationId = requiredId(request.data?.invitationId, "invitationId");
     const actorUid = request.auth.uid;
     await requireClubManager(clubId, actorUid);
     const invitationRef = db.collection("clubs").doc(clubId).collection("invitations").doc(invitationId);
@@ -398,10 +418,13 @@ async function requireWebsiteEditor(clubId: string, uid: string) {
 }
 
 export const saveClubWebsiteDraft = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
     const content = cleanWebsitePayload(request.data?.content);
     await requireWebsiteEditor(clubId, request.auth.uid);
     const clubRef = db.collection("clubs").doc(clubId);
@@ -417,10 +440,13 @@ export const saveClubWebsiteDraft = onCall(
 );
 
 export const publishClubWebsite = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
     const uid = request.auth.uid;
     const role = await requireWebsiteEditor(clubId, uid);
     if (!["owner", "admin"].includes(role)) {
@@ -465,10 +491,13 @@ export const publishClubWebsite = onCall(
 );
 
 export const unpublishClubWebsite = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
     const role = await requireWebsiteEditor(clubId, request.auth.uid);
     if (!["owner", "admin"].includes(role)) {
       throw new HttpsError("permission-denied", "Only the owner or an administrator can unpublish the website.");
@@ -489,10 +518,13 @@ export const unpublishClubWebsite = onCall(
 const TEAM_CATEGORIES = ["U7", "U9", "U11", "U13", "U15", "U17", "U19", "U21", "Senior", "Women"] as const;
 
 export const createClubTeam = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
     const name = requiredString(request.data?.name, "name", 80);
     const category = requiredString(request.data?.category, "category", 16);
     const uid = request.auth.uid;
@@ -521,11 +553,14 @@ export const createClubTeam = onCall(
 );
 
 export const updateClubTeamStatus = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const teamId = requiredId(request.data?.teamId, "teamId");
     const status = requiredString(request.data?.status, "status", 16);
     if (!["active", "archived"].includes(status)) {
       throw new HttpsError("invalid-argument", "Status must be active or archived.");
@@ -546,14 +581,17 @@ export const updateClubTeamStatus = onCall(
 
 
 export const registerClubPlayer = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
     const firstName = requiredString(request.data?.firstName, "firstName", 60);
     const lastName = requiredString(request.data?.lastName, "lastName", 60);
     const position = requiredString(request.data?.position, "position", 40);
-    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    const teamId = requiredId(request.data?.teamId, "teamId");
     const birthYear = Number(request.data?.birthYear);
     const currentYear = new Date().getUTCFullYear();
     if (!Number.isInteger(birthYear) || birthYear < currentYear - 60 || birthYear > currentYear) {
@@ -600,12 +638,15 @@ export const registerClubPlayer = onCall(
 
 
 export const assignClubCoachToTeam = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const teamId = requiredString(request.data?.teamId, "teamId", 128);
-    const coachUid = requiredString(request.data?.coachUid, "coachUid", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const teamId = requiredId(request.data?.teamId, "teamId");
+    const coachUid = requiredId(request.data?.coachUid, "coachUid");
     const actorUid = request.auth.uid;
     const clubRef = db.collection("clubs").doc(clubId);
     const [actorSnap, coachSnap, teamSnap] = await Promise.all([
@@ -634,11 +675,14 @@ export const assignClubCoachToTeam = onCall(
 );
 
 export const createTrainingSession = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const teamId = requiredId(request.data?.teamId, "teamId");
     const title = requiredString(request.data?.title, "title", 100);
     const location = requiredString(request.data?.location, "location", 160);
     const startsAtMs = Number(request.data?.startsAtMs);
@@ -682,11 +726,14 @@ export const createTrainingSession = onCall(
 
 
 export const recordTrainingAttendance = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const sessionId = requiredString(request.data?.sessionId, "sessionId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const sessionId = requiredId(request.data?.sessionId, "sessionId");
     const attendance = request.data?.attendance;
     if (!attendance || typeof attendance !== "object" || Array.isArray(attendance)) {
       throw new HttpsError("invalid-argument", "Attendance map is required.");
@@ -738,11 +785,14 @@ export const recordTrainingAttendance = onCall(
 );
 
 export const saveClubCoachProfile = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const coachUid = requiredString(request.data?.coachUid, "coachUid", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const coachUid = requiredId(request.data?.coachUid, "coachUid");
     const bio = typeof request.data?.bio === "string" ? request.data.bio.trim() : "";
     const qualification = typeof request.data?.qualification === "string" ? request.data.qualification.trim() : "";
     const license = typeof request.data?.license === "string" ? request.data.license.trim() : "";
@@ -772,15 +822,19 @@ export const saveClubCoachProfile = onCall(
 
 
 export const createClubMatch = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const teamId = requiredId(request.data?.teamId, "teamId");
     const opponent = requiredString(request.data?.opponent, "opponent", 100);
     const venue = requiredString(request.data?.venue, "venue", 160);
     const competition = typeof request.data?.competition === "string" ? request.data.competition.trim().slice(0, 100) : "";
-    const seasonId = typeof request.data?.seasonId === "string" ? request.data.seasonId.trim() : "";
+    const seasonId = typeof request.data?.seasonId === "string" && request.data.seasonId.trim()
+      ? requiredId(request.data.seasonId, "seasonId") : "";
     const kickoffMs = Number(request.data?.kickoffMs);
     if (!Number.isFinite(kickoffMs) || kickoffMs < Date.now() - 60_000) {
       throw new HttpsError("invalid-argument", "Match kickoff must be a valid future date.");
@@ -824,11 +878,14 @@ export const createClubMatch = onCall(
 );
 
 export const recordClubMatchResult = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const matchId = requiredString(request.data?.matchId, "matchId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const matchId = requiredId(request.data?.matchId, "matchId");
     const homeScore = Number(request.data?.homeScore);
     const awayScore = Number(request.data?.awayScore);
     if (!Number.isInteger(homeScore) || !Number.isInteger(awayScore) ||
@@ -866,13 +923,16 @@ export const recordClubMatchResult = onCall(
 
 
 export const recordPlayerMatchPerformance = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
     const actorUid = request.auth.uid;
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const matchId = requiredString(request.data?.matchId, "matchId", 128);
-    const playerId = requiredString(request.data?.playerId, "playerId", 128);
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const matchId = requiredId(request.data?.matchId, "matchId");
+    const playerId = requiredId(request.data?.playerId, "playerId");
     const minutes = Number(request.data?.minutes);
     const goals = Number(request.data?.goals);
     const assists = Number(request.data?.assists);
@@ -947,11 +1007,14 @@ export const recordPlayerMatchPerformance = onCall(
 
 
 export const createClubSeason = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
     const actorUid = request.auth.uid;
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const clubId = requiredId(request.data?.clubId, "clubId");
     const name = requiredString(request.data?.name, "name", 100);
     const startsAtMs = Number(request.data?.startsAtMs);
     const endsAtMs = Number(request.data?.endsAtMs);
@@ -980,11 +1043,14 @@ export const createClubSeason = onCall(
 );
 
 export const closeClubSeason = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const seasonId = requiredString(request.data?.seasonId, "seasonId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const seasonId = requiredId(request.data?.seasonId, "seasonId");
     const clubRef = db.collection("clubs").doc(clubId);
     const member = await clubRef.collection("members").doc(request.auth.uid).get();
     if (!member.exists || member.data()?.status !== "active" ||
@@ -1001,11 +1067,14 @@ export const closeClubSeason = onCall(
 
 
 export const createMultiClubLeague = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
     const actorUid = request.auth.uid;
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
+    const clubId = requiredId(request.data?.clubId, "clubId");
     const name = requiredString(request.data?.name, "name", 120);
     const category = requiredString(request.data?.category, "category", 40);
     const season = requiredString(request.data?.season, "season", 40);
@@ -1042,13 +1111,16 @@ export const createMultiClubLeague = onCall(
 );
 
 export const registerTeamForLeague = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
     const actorUid = request.auth.uid;
-    const leagueId = requiredString(request.data?.leagueId, "leagueId", 128);
-    const clubId = requiredString(request.data?.clubId, "clubId", 128);
-    const teamId = requiredString(request.data?.teamId, "teamId", 128);
+    const leagueId = requiredId(request.data?.leagueId, "leagueId");
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const teamId = requiredId(request.data?.teamId, "teamId");
     const leagueRef = db.collection("leagues").doc(leagueId);
     const clubRef = db.collection("clubs").doc(clubId);
     const [member, team, league] = await Promise.all([
@@ -1096,15 +1168,18 @@ export const registerTeamForLeague = onCall(
 );
 
 export const createLeagueFixture = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
     const actorUid = request.auth.uid;
-    const leagueId = requiredString(request.data?.leagueId, "leagueId", 128);
-    const homeClubId = requiredString(request.data?.homeClubId, "homeClubId", 128);
-    const homeTeamId = requiredString(request.data?.homeTeamId, "homeTeamId", 128);
-    const awayClubId = requiredString(request.data?.awayClubId, "awayClubId", 128);
-    const awayTeamId = requiredString(request.data?.awayTeamId, "awayTeamId", 128);
+    const leagueId = requiredId(request.data?.leagueId, "leagueId");
+    const homeClubId = requiredId(request.data?.homeClubId, "homeClubId");
+    const homeTeamId = requiredId(request.data?.homeTeamId, "homeTeamId");
+    const awayClubId = requiredId(request.data?.awayClubId, "awayClubId");
+    const awayTeamId = requiredId(request.data?.awayTeamId, "awayTeamId");
     const kickoffMs = Number(request.data?.kickoffMs);
     if (homeClubId === awayClubId && homeTeamId === awayTeamId) {
       throw new HttpsError("invalid-argument", "A team cannot play against itself.");
@@ -1146,12 +1221,15 @@ export const createLeagueFixture = onCall(
 );
 
 export const recordLeagueFixtureResult = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
     const actorUid = request.auth.uid;
-    const leagueId = requiredString(request.data?.leagueId, "leagueId", 128);
-    const fixtureId = requiredString(request.data?.fixtureId, "fixtureId", 128);
+    const leagueId = requiredId(request.data?.leagueId, "leagueId");
+    const fixtureId = requiredId(request.data?.fixtureId, "fixtureId");
     const homeScore = Number(request.data?.homeScore);
     const awayScore = Number(request.data?.awayScore);
     if (!Number.isInteger(homeScore) || !Number.isInteger(awayScore) ||
@@ -1186,10 +1264,13 @@ export const recordLeagueFixtureResult = onCall(
 
 
 export const activateMultiClubLeague = onCall(
-  { region: "europe-west1", enforceAppCheck: true },
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
-    const leagueId = requiredString(request.data?.leagueId, "leagueId", 128);
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const leagueId = requiredId(request.data?.leagueId, "leagueId");
     const leagueRef = db.collection("leagues").doc(leagueId);
     const league = await leagueRef.get();
     if (!league.exists) throw new HttpsError("not-found", "League not found.");
@@ -1206,5 +1287,62 @@ export const activateMultiClubLeague = onCall(
     if (teams.length < 2) throw new HttpsError("failed-precondition", "At least two teams are required.");
     await leagueRef.update({ status: "active", activatedAt: FieldValue.serverTimestamp(), activatedBy: request.auth.uid, updatedAt: FieldValue.serverTimestamp() });
     return { leagueId, status: "active" };
+  },
+);
+
+
+// League reads must go through this member-scoped callable. Never return
+// creator IDs, audit metadata, or other clubs' private member records.
+export const getClubLeagueWorkspace = onCall(
+  { region: "europe-west1", enforceAppCheck: true, minInstances: 0, maxInstances: 2 },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    if (request.auth.token.email_verified !== true) {
+      throw new HttpsError("failed-precondition", "Verify your email before continuing.");
+    }
+    const clubId = requiredId(request.data?.clubId, "clubId");
+    const requestedLeagueId = request.data?.leagueId == null
+      ? null : requiredId(request.data.leagueId, "leagueId");
+    const uid = request.auth.uid;
+    return db.runTransaction(async (tx) => {
+      const member = await tx.get(db.collection("clubs").doc(clubId).collection("members").doc(uid));
+      if (!member.exists || member.data()?.status !== "active") {
+        throw new HttpsError("permission-denied", "You are not an active member of this club.");
+      }
+      const snapshot = await tx.get(db.collection("leagues")
+        .where("participatingClubIds", "array-contains", clubId).limit(101));
+      const docs = snapshot.docs.slice(0, 100);
+      const selected = docs.find(doc => doc.id === requestedLeagueId) ?? docs[0];
+      const leagues = docs.map(doc => {
+        const d = doc.data();
+        const participatingTeams = (Array.isArray(d.participatingTeams) ? d.participatingTeams : [])
+          .map(t => ({
+            clubId: String(t.clubId ?? ""), clubName: String(t.clubName ?? ""),
+            teamId: String(t.teamId ?? ""), teamName: String(t.teamName ?? ""),
+            category: String(t.category ?? ""),
+          }));
+        return {
+          id: doc.id, name: String(d.name ?? ""), category: String(d.category ?? ""),
+          season: String(d.season ?? ""), status: String(d.status ?? ""),
+          organizerClubId: String(d.organizerClubId ?? ""), participatingTeams,
+        };
+      });
+      const fixtureSnapshot = selected
+        ? await tx.get(selected.ref.collection("fixtures").orderBy("kickoff").limit(1001))
+        : null;
+      const fixtures = (fixtureSnapshot?.docs ?? []).slice(0, 1000).map(doc => {
+        const d = doc.data();
+        return {
+          id: doc.id, homeClubId: String(d.homeClubId ?? ""), homeTeamId: String(d.homeTeamId ?? ""),
+          homeTeamName: String(d.homeTeamName ?? ""), awayClubId: String(d.awayClubId ?? ""),
+          awayTeamId: String(d.awayTeamId ?? ""), awayTeamName: String(d.awayTeamName ?? ""),
+          kickoffMs: d.kickoff?.toMillis?.() ?? null, status: String(d.status ?? ""),
+          homeScore: Number.isInteger(d.homeScore) ? d.homeScore : null,
+          awayScore: Number.isInteger(d.awayScore) ? d.awayScore : null,
+        };
+      });
+      return { leagues, selectedLeagueId: selected?.id ?? null, fixtures,
+        truncated: snapshot.size > 100 || (fixtureSnapshot?.size ?? 0) > 1000 };
+    });
   },
 );

@@ -22,6 +22,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       await FirebaseAuth.instance.currentUser?.reload();
       final user = FirebaseAuth.instance.currentUser;
       if (user?.emailVerified == true) {
+        await user!.getIdToken(true);
         if (mounted) context.go('/dashboard');
       } else if (mounted) {
         setState(() => _message = 'Email is not verified yet. Check your inbox and spam folder.');

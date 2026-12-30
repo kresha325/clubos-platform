@@ -26,7 +26,12 @@ class ClubWorkspaceScreen extends StatelessWidget {
             children: [
               Text(data['name'] as String? ?? 'Club', style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 8),
-              Text('Website address: clubos.app/site/${data['slug'] ?? ''}'),
+              SelectableText('Website address: https://clubos-platform-e4cef.web.app/#/site/${data['slug'] ?? ''}'),
+              if (data['websitePublished'] == true)
+                Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                  onPressed: () => context.push('/site/${data['slug']}'),
+                  icon: const Icon(Icons.open_in_new), label: const Text('View published website'),
+                )),
               const SizedBox(height: 24),
               Card(
                 child: ListTile(

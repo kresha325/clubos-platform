@@ -105,7 +105,7 @@ class DashboardScreen extends StatelessWidget {
                               child: Icon(Icons.shield_outlined),
                             ),
                             title: Text(club.name),
-                            subtitle: Text('clubos.app/${club.slug}'),
+                            subtitle: Text('clubos-platform-e4cef.web.app/#/site/${club.slug}'),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => context.push('/clubs/${club.id}'),
                           ),

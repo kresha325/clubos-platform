@@ -2,6 +2,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../welcome/presentation/auth_shell.dart';
+
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -15,6 +17,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
   bool _busy = false;
+  bool _hidePassword = true;
   bool _acceptedTerms = false;
   String? _error;
 
@@ -75,61 +78,71 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Create account')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              TextField(
-                controller: _name,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Full name'),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Email'),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _password,
-                obscureText: true,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Password (minimum 8 characters)'),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _confirmPassword,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Confirm password'),
-              ),
-              const SizedBox(height: 16),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _acceptedTerms,
-                onChanged: _busy ? null : (value) => setState(() => _acceptedTerms = value ?? false),
-                title: const Text('I agree to the Terms of Service and Privacy Policy.'),
-                controlAffinity: ListTileControlAffinity.leading,
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              ],
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: _busy ? null : _register,
-                child: Text(_busy ? 'Creating account…' : 'Create account'),
-              ),
-            ],
+    return AuthShell(
+      heading: 'Create your account',
+      subtitle: 'Start your ClubOS workspace with an email-verified account.',
+      backRoute: '/onboarding',
+      children: [
+        TextField(
+          controller: _name,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.name],
+          decoration: const InputDecoration(labelText: 'Full name', prefixIcon: Icon(Icons.person_outline)),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.email],
+          decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline)),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _password,
+          obscureText: _hidePassword,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.newPassword],
+          decoration: InputDecoration(
+            labelText: 'Password (minimum 8 characters)',
+            prefixIcon: const Icon(Icons.lock_outline),
+            suffixIcon: IconButton(
+              tooltip: _hidePassword ? 'Show password' : 'Hide password',
+              onPressed: () => setState(() => _hidePassword = !_hidePassword),
+              icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+            ),
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _confirmPassword,
+          obscureText: _hidePassword,
+          autofillHints: const [AutofillHints.newPassword],
+          decoration: const InputDecoration(labelText: 'Confirm password', prefixIcon: Icon(Icons.lock_outline)),
+        ),
+        const SizedBox(height: 16),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _acceptedTerms,
+          onChanged: _busy ? null : (value) => setState(() => _acceptedTerms = value ?? false),
+          title: const Text('I agree to the Terms of Service and Privacy Policy.'),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+        ],
+        const SizedBox(height: 18),
+        FilledButton(
+          onPressed: _busy ? null : _register,
+          child: Text(_busy ? 'Creating account…' : 'Create account'),
+        ),
+        TextButton(
+          onPressed: _busy ? null : () => context.go('/sign-in'),
+          child: const Text('Already have an account? Sign in'),
+        ),
+      ],
     );
   }
 }

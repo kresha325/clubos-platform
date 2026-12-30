@@ -1,7 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:go_router/go_router.dart';
 
+import '../features/welcome/presentation/landing_screen.dart';
+import '../features/welcome/presentation/onboarding_screen.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
@@ -34,18 +37,21 @@ class _AuthRefresh extends ChangeNotifier {
 final _authRefresh = _AuthRefresh();
 
 final appRouter = GoRouter(
-  initialLocation: '/dashboard',
+  initialLocation: kIsWeb ? '/' : '/onboarding',
   refreshListenable: _authRefresh,
   redirect: (context, state) {
     final user = FirebaseAuth.instance.currentUser;
     final path = state.uri.path;
     final isPublicSiteRoute = path.startsWith('/site/');
+    final isWelcomeRoute = path == '/' || path == '/onboarding';
     final isPublicAuthRoute = path == '/sign-in' ||
         path == '/register' ||
         path == '/forgot-password';
 
     if (user == null) {
-      return (isPublicAuthRoute || isPublicSiteRoute) ? null : '/sign-in';
+      return (isPublicAuthRoute || isPublicSiteRoute || isWelcomeRoute)
+          ? null
+          : '/sign-in';
     }
 
     if (isPublicSiteRoute) return null;
@@ -54,13 +60,25 @@ final appRouter = GoRouter(
       return '/verify-email';
     }
 
-    if (user.emailVerified && (isPublicAuthRoute || path == '/verify-email')) {
+    if (user.emailVerified && (isPublicAuthRoute || isWelcomeRoute || path == '/verify-email')) {
       return '/dashboard';
     }
 
     return null;
   },
   routes: [
+    GoRoute(
+      path: '/',
+      builder: (context, state) => LandingScreen(
+        locale: state.uri.queryParameters['lang'] == 'sq' ? 'sq' : 'en',
+      ),
+    ),
+    GoRoute(
+      path: '/onboarding',
+      builder: (context, state) => OnboardingScreen(
+        locale: state.uri.queryParameters['lang'] == 'sq' ? 'sq' : 'en',
+      ),
+    ),
     GoRoute(
       path: '/site/:slug',
       builder: (context, state) => PublicClubSiteScreen(

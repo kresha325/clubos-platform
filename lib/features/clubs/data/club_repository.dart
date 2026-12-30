@@ -121,6 +121,13 @@ class ClubRepository {
       );
     }
 
+    final user = _auth.currentUser!;
+    await user.reload();
+    if (_auth.currentUser?.emailVerified != true) {
+      throw FirebaseAuthException(code: 'email-not-verified',
+          message: 'Verify your email before creating a club.');
+    }
+    await _auth.currentUser!.getIdToken(true);
     final callable = _functions.httpsCallable('createClub');
     final response = await callable.call<Map<String, dynamic>>({
       'name': name.trim(),

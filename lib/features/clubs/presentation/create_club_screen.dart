@@ -1,4 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:flutter/foundation.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -59,6 +61,17 @@ class _CreateClubScreenState extends State<CreateClubScreen> {
     });
 
     try {
+      if (kIsWeb) {
+        try {
+          final token = await FirebaseAppCheck.instance.getToken();
+          if (token == null || token.isEmpty) {
+            throw StateError('App Check token unavailable');
+          }
+        } catch (_) {
+          if (mounted) setState(() => _error = 'Security verification failed. Refresh the page, check your connection and allow reCAPTCHA, then retry.');
+          return;
+        }
+      }
       final repository = ClubRepository(
         FirebaseFirestore.instance,
         FirebaseAuth.instance,
@@ -70,11 +83,16 @@ class _CreateClubScreenState extends State<CreateClubScreen> {
       if (!mounted) return;
       setState(() => _error = switch (error.code) {
         'already-exists' => 'This website address is already in use. Choose another.',
-        'failed-precondition' => 'Firebase App Check or project setup is not complete.',
+        'failed-precondition' => 'Please verify your email and try again.',
         'unauthenticated' => 'Your session has expired. Sign in again.',
         'permission-denied' => 'The request was blocked by Firebase security.',
+        'internal' || 'not-found' || 'unavailable' => 'The club creation service is temporarily unavailable. Please try again shortly.',
         _ => error.message ?? 'Could not create club.',
       });
+    } on FirebaseAuthException catch (error) {
+      if (mounted) setState(() => _error = error.code == 'email-not-verified'
+          ? 'Verify your email before creating a club.'
+          : 'Your session could not be refreshed. Please sign in again.');
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not create club. Please try again.');
     } finally {
@@ -112,10 +130,13 @@ class _CreateClubScreenState extends State<CreateClubScreen> {
                 onChanged: (_) => setState(() => _slugEdited = true),
                 decoration: const InputDecoration(
                   labelText: 'Website address',
-                  prefixText: 'clubos.app/',
+                  prefixText: '/#/site/',
                   helperText: '3–48 lowercase letters, numbers or hyphens.',
                 ),
               ),
+              const SizedBox(height: 8),
+              Text('Public website: clubos-platform-e4cef.web.app/#/site/${_slug.text}',
+                  style: Theme.of(context).textTheme.bodySmall),
               if (_error != null) ...[
                 const SizedBox(height: 16),
                 Text(_error!,

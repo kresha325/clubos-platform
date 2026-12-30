@@ -40,6 +40,34 @@ abstract final class WelcomeStyle {
       );
 }
 
+/// The selected Club Shield brand mark; shared across public and admin surfaces.
+class ClubOsMark extends StatelessWidget {
+  const ClubOsMark({this.size = 36, this.onDark = false, super.key});
+  final double size;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(onDark ? size * .09 : 0),
+        decoration: BoxDecoration(
+          color: onDark ? WelcomeStyle.pale : Colors.transparent,
+          borderRadius: BorderRadius.circular(size * .23),
+        ),
+        child: Image.asset(
+          'assets/images/clubos_shield.png',
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+          errorBuilder: (_, error, stack) => Icon(
+            Icons.shield_outlined,
+            size: size * .75,
+            color: WelcomeStyle.ink,
+          ),
+        ),
+      );
+}
+
 class ClubOsWordmark extends StatelessWidget {
   const ClubOsWordmark({this.light = false, super.key});
   final bool light;
@@ -48,19 +76,7 @@ class ClubOsWordmark extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: light ? WelcomeStyle.lime : WelcomeStyle.ink,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.shield_outlined,
-              size: 23,
-              color: light ? WelcomeStyle.ink : WelcomeStyle.lime,
-            ),
-          ),
+          ClubOsMark(onDark: light),
           const SizedBox(width: 9),
           Text(
             'ClubOS',

@@ -154,7 +154,7 @@ class _LandingScreenState extends State<LandingScreen> {
         ),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Icon(Icons.shield_outlined, color: WelcomeStyle.lime, size: 22),
+            const ClubOsMark(size: 25, onDark: true),
             const SizedBox(width: 9),
             Expanded(child: Text(copy.pick('Club workspace', 'Hapësira e klubit'), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700))),
             Text(copy.pick('Preview', 'Shembull'), style: const TextStyle(color: Color(0xFFA7BBC8), fontSize: 12)),

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../clubs/data/club_repository.dart';
 import '../../clubs/domain/club.dart';
+import '../../welcome/presentation/welcome_theme.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -21,7 +22,9 @@ class DashboardScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ClubOS'),
+        title: ClubOsWordmark(
+          light: Theme.of(context).brightness == Brightness.dark,
+        ),
         actions: [
           IconButton(
             tooltip: 'Sign out',

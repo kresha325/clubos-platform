@@ -30,3 +30,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/club_training.jpg
+    - assets/images/clubos_shield.png

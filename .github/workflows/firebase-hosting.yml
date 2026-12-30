@@ -20,6 +20,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Firebase Hosting credentials
+        id: deploy_credentials
         env:
           FIREBASE_DEPLOY_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_CLUBOS_PLATFORM_E4CEF }}
         run: |
@@ -30,7 +31,10 @@ jobs:
 
           credentials = os.environ.get("FIREBASE_DEPLOY_CREDENTIALS", "")
           if not credentials:
-              sys.exit("Missing GitHub Actions repository secret: FIREBASE_SERVICE_ACCOUNT or FIREBASE_SERVICE_ACCOUNT_CLUBOS_PLATFORM_E4CEF")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  out.write("available=false\n")
+              print("::warning::Firebase deploy secret is missing; build artifact will be produced without automatic deployment.")
+              sys.exit(0)
           try:
               account = json.loads(credentials)
           except (ValueError, TypeError):
@@ -39,6 +43,8 @@ jobs:
               sys.exit("Firebase deploy secret is not a service account for clubos-platform-e4cef.")
           if not account.get("client_email") or not account.get("private_key"):
               sys.exit("Firebase deploy secret is missing required service account fields.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("available=true\n")
           print("Firebase Hosting credential format validated; permissions are checked during deployment.")
           PY
 
@@ -67,7 +73,17 @@ jobs:
       - name: Build Flutter Web
         run: flutter build web --release
 
+      - name: Store Flutter Web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: clubos-web
+          path: build/web/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
       - name: Deploy to Firebase Hosting
+        if: steps.deploy_credentials.outputs.available == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

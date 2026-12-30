@@ -23,13 +23,17 @@ service cloud.firestore {
       return isMember(clubId) && memberRole(clubId) in ['owner', 'admin'];
     }
 
-    function canEditWebsite(clubId) {
+    function isClubEditor(clubId) {
       return isMember(clubId) && memberRole(clubId) in ['owner', 'admin', 'editor'];
+    }
+
+    function isCoach(clubId) {
+      return isMember(clubId) && memberRole(clubId) == 'coach';
     }
 
     function isAssignedMatchCoach(clubId, matchId) {
       let matchPath = /databases/$(database)/documents/clubs/$(clubId)/matches/$(matchId);
-      return signedIn() && exists(matchPath) &&
+      return isCoach(clubId) && exists(matchPath) &&
         exists(/databases/$(database)/documents/clubs/$(clubId)/teams/$(get(matchPath).data.teamId)) &&
         request.auth.uid in get(/databases/$(database)/documents/clubs/$(clubId)/teams/$(get(matchPath).data.teamId)).data.coachUids;
     }
@@ -38,31 +42,28 @@ service cloud.firestore {
       let sessionPath = /databases/$(database)/documents/clubs/$(clubId)/trainingSessions/$(sessionId);
       let session = get(sessionPath).data;
       let teamPath = /databases/$(database)/documents/clubs/$(clubId)/teams/$(session.teamId);
-      return signedIn() && exists(sessionPath) && exists(teamPath) &&
+      return isCoach(clubId) && exists(sessionPath) && exists(teamPath) &&
         request.auth.uid in get(teamPath).data.coachUids;
     }
 
-    function isAssignedTeamCoach(clubId, playerId) {
-      let playerPath = /databases/$(database)/documents/clubs/$(clubId)/players/$(playerId);
-      let player = get(playerPath).data;
-      let teamPath = /databases/$(database)/documents/clubs/$(clubId)/teams/$(player.teamId);
-      return signedIn() && exists(playerPath) && exists(teamPath) &&
+    function isAssignedTeamCoach(clubId, teamId) {
+      let teamPath = /databases/$(database)/documents/clubs/$(clubId)/teams/$(teamId);
+      return isCoach(clubId) && exists(teamPath) &&
         request.auth.uid in get(teamPath).data.coachUids;
     }
 
     match /users/{uid} {
-      allow read, create, update: if signedIn() && request.auth.uid == uid;
-      allow delete: if false;
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
     }
 
     match /clubs/{clubId} {
-      allow read: if isMember(clubId);
+      allow get: if isMember(clubId);
       // Creation and ownership assignment are server-only.
       allow create, update, delete: if false;
 
       match /members/{uid} {
-        allow read: if isClubAdmin(clubId) ||
-          (isMember(clubId) && memberRole(clubId) == 'editor') ||
+        allow read: if isClubEditor(clubId) ||
           (signedIn() && request.auth.uid == uid);
         allow write: if false;
       }
@@ -78,7 +79,7 @@ service cloud.firestore {
       }
 
       match /coachProfiles/{coachUid} {
-        allow read: if isClubAdmin(clubId) || (isMember(clubId) && memberRole(clubId) == 'editor');
+        allow read: if isClubEditor(clubId);
         allow write: if false;
       }
 
@@ -93,22 +94,35 @@ service cloud.firestore {
       }
 
       match /players/{playerId} {
-        allow read: if isClubAdmin(clubId) || isAssignedTeamCoach(clubId, playerId);
+        allow read: if isClubEditor(clubId) || isAssignedTeamCoach(clubId, resource.data.teamId);
         allow write: if false;
       }
 
+      // Every club collection is explicitly authorized. No overlapping
+      // wildcard may bypass the role checks for personal data and audit logs.
       match /website/{documentId} {
-        allow read: if isMember(clubId);
-        allow create, update: if canEditWebsite(clubId);
-        allow delete: if isClubAdmin(clubId);
+        allow read: if isClubEditor(clubId);
+        allow write: if false;
       }
 
-      match /{subcollection}/{documentId} {
+      match /teams/{teamId} {
         allow read: if isMember(clubId);
-        allow create, update, delete: if isClubAdmin(clubId) &&
-          subcollection != 'members' && subcollection != 'invitations' &&
-          subcollection != 'auditLogs' && subcollection != 'players' &&
-          subcollection != 'coachProfiles' && subcollection != 'trainingSessions';
+        allow write: if false;
+      }
+
+      match /seasons/{seasonId} {
+        allow read: if isMember(clubId);
+        allow write: if false;
+      }
+
+      match /matches/{matchId} {
+        allow read: if isMember(clubId);
+        allow write: if false;
+      }
+
+      match /trainingSessions/{sessionId} {
+        allow read: if isMember(clubId);
+        allow write: if false;
       }
     }
 
@@ -118,26 +132,14 @@ service cloud.firestore {
     }
 
 
-    match /leagues/{leagueId} {
-      // League schedules and standings are readable to signed-in users.
-      allow read: if signedIn();
-      allow create, update, delete: if false;
-
-      match /fixtures/{fixtureId} {
-        allow read: if signedIn();
-        allow create, update, delete: if false;
-      }
+    // League records contain internal club and actor identifiers. Keep
+    // them private until a membership-scoped league read model is implemented.
+    match /leagues/{document=**} {
+      allow read, write: if false;
     }
 
     match /publicSites/{slug} {
       allow read: if resource.data.published == true;
-      allow write: if false;
-    }
-
-    match /publicSites/{slug}/{document=**} {
-      allow read: if get(
-        /databases/$(database)/documents/publicSites/$(slug)
-      ).data.published == true;
       allow write: if false;
     }
 
